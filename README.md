@@ -1,69 +1,66 @@
-# Concorsi inPA: aggiornamento giornaliero
+# Concorsi inPA: aggiornamento mattutino (skill `concorsi-inpa`)
 
-Una skill per Claude che ogni mattina scarica i concorsi pubblici aperti dal portale [inPA](https://www.inpa.gov.it/) per la regione scelta (o per tutta Italia) e li sincronizza in una pagina web con database, senza perdere i concorsi già segnati come letti o scartati.
+Skill che ogni mattina scarica i concorsi aperti dal portale inPA, li sincronizza nella pagina **Concorsi inPA** (artifact con database) e permette di gestire l'elenco anche in chat.
 
 ## Cosa fa
-
-- Interroga l'API pubblica di inPA (`concorsi-smart/api/concorso-public-area/search-better`) con i concorsi in stato `OPEN`.
-- Confronta i risultati con quelli già presenti nel database della pagina.
-- Aggiunge i concorsi nuovi (con titolo, ente, sedi, categorie, procedura, posti, date e testo del bando).
-- Aggiorna la data di ultima visione dei concorsi ancora aperti.
-- Segna come non più attivi quelli che non vengono più restituiti.
-- Aggiorna la configurazione di ricerca, così la pagina evidenzia come "Nuovo" ciò che è comparso nell'ultimo giro.
-
-Gli stati `letto` e `scartato` sono scritti solo dalla pagina e la skill non li tocca mai.
+- Scarica i concorsi con stato `OPEN` per la regione scelta (o tutta Italia, o solo avvisi nazionali).
+- Aggiunge i nuovi, aggiorna quelli gia' presenti, marca come chiusi (`attivo:false`) quelli non piu' restituiti da inPA.
+- Non perde mai lo stato letto/scartato deciso dall'utente.
+- Alla fine riassume: quanti aperti, quanti nuovi (con i titoli), quanti chiusi.
+- Dopo l'aggiornamento propone 3 o 4 azioni utili in chat.
 
 ## Requisiti
+- App desktop Claude aperta e sessione collegata al computer: il portale inPA non e' raggiungibile dal cloud, quindi i dati si scaricano dal browser integrato.
+- La pagina Concorsi inPA con il suo database.
+- Le azioni in chat (filtri, letti, scarti, pulizia, configurazione) lavorano solo sul database e non richiedono il browser.
 
-- **App desktop Claude aperta**, con il browser integrato disponibile. Il container cloud non raggiunge `portale.inpa.gov.it`, quindi le richieste partono da una scheda su `www.inpa.gov.it` tramite `fetch` nel browser.
-- Una **pagina artifact con database** (Concorsi inPA) a cui la skill scrive tramite `ArtifactData`.
-- Se il browser non è raggiungibile, la skill lo segnala e si ferma senza modificare il database.
+## Come si usa
+- **Aggiornamento**: lancia la skill (o pianificala ogni mattina). Scrive solo i parametri usati (regione, stato, paginazione) e procede.
+- **Cambiare regione**: dal menu Area della pagina oppure in chat ("passa a tutta Italia"). Vale dal giro successivo, oppure subito se chiedi di aggiornare adesso.
 
-## Schema del database
+## Azioni disponibili in chat
+**Letti e scartati**
+- Segna come letti: tutti, i nuovi di oggi, o per ente, categoria, sede, parola chiave.
+- Scarta per parola chiave, ente, categoria, procedura, numero di posti, oppure tutti i gia' letti.
+- Ripristina uno o piu' concorsi, tutti i letti o tutti gli scartati.
+- Azzera tutto lo stato (con conferma).
 
-| Percorso | Contenuto |
-|---|---|
-| `config/ricerca` | `regioneId`, `nome`, `ultimoAggiornamento` (ISO), `giornoUltimaEsecuzione` (YYYY-MM-DD), `totale` |
-| `concorsi/{id}` | `scope`, `attivo`, `primaVolta`, `ultimaVolta`, `titolo`, `codice`, `ente`, `sedi[]`, `categorie[]`, `procedura`, `numPosti`, `figura`, `dataPubblicazione`, `dataScadenza`, `testo` |
-| `stato/{id}` | `{v: 'letto' \| 'scartato', at}`, scritto solo dalla pagina |
+**Pulizia**
+- Scaduti: prima si scartano, si eliminano solo su richiesta esplicita.
+- Scartati piu' vecchi di N giorni.
+- Duplicati (stesso codice, o stesso titolo ed ente).
 
-`regioneId` è l'id della regione come stringa; `"-1"` indica solo gli avvisi nazionali, `"all"` tutta Italia.
+**Filtri e ricerca**
+- Parola chiave su titolo, testo, ente, figura.
+- Categoria, procedura, posti minimi, sede.
+- Nuovi di oggi, pubblicati negli ultimi N giorni, in scadenza entro N giorni.
+- "Cosa mi resta da guardare": aperti senza stato.
 
-## Regioni
+**Lettura e analisi**
+- Riassunto di un concorso, confronto tra due o tre, quali sono adatti al tuo profilo.
+- Statistiche per ente, categoria, procedura, totale posti.
 
-| Id | Regione | Id | Regione |
-|---|---|---|---|
-| 1 | Abruzzo | 11 | Molise |
-| 2 | Basilicata | 12 | Piemonte |
-| 3 | Calabria | 13 | Puglia |
-| 4 | Campania | 14 | Sardegna |
-| 5 | Emilia Romagna | 15 | Sicilia |
-| 6 | Friuli Venezia Giulia | 16 | Toscana |
-| 7 | Lazio | 17 | Trentino Alto Adige |
-| 8 | Liguria | 18 | Umbria |
-| 9 | Lombardia | 19 | Valle d'Aosta |
-| 10 | Marche | 20 | Veneto |
+**Configurazione**
+- Cambiare regione, aggiornare subito.
+- Parole sempre scartate (`paroleScartate`): scartano in automatico i nuovi a ogni aggiornamento.
+- Parole di interesse (`paroleInteresse`): evidenziate nel riepilogo dei nuovi.
 
-Se `config/ricerca` non esiste, la skill parte da Molise (11). La regione si cambia dal menu Area della pagina e vale dal giro successivo.
+**Altro**
+- Promemoria sulle scadenze (attivita' pianificata), riepilogo per email, esportazione CSV.
 
-## Come funziona
+## Regole di sicurezza
+1. Sopra 5 elementi la chat dice quanti sono, mostra i primi 5 titoli e aspetta un "si'".
+2. Scartare e' reversibile, eliminare no: l'eliminazione chiede sempre conferma.
+3. Prima di scrivere dichiara regione e numero di elementi coinvolti; se non trova nulla, non scrive.
+4. Dopo ogni azione riporta cosa e' stato fatto e come annullarlo.
+5. Durante l'aggiornamento mattutino `stato` non si tocca. Unica eccezione: lo scarto automatico dei concorsi nuovi che contengono una parola di `paroleScartate`.
 
-1. Legge `config/ricerca` per ottenere regione e nome.
-2. Elenca gli id già presenti nello scope corrente.
-3. Dal browser, scorre tutte le pagine dell'API (`size=50`, indice da 0) finché `page >= totalPages`.
-4. Stampa dal browser solo gli id e, per i nuovi, un dettaglio compatto (descrizione HTML convertita in testo e troncata a circa 1500 caratteri).
-5. Scrive nel database con `ArtifactData` in `batch` (massimo 50 operazioni per chiamata): nuovi, ancora aperti, chiusi.
-6. Aggiorna `config/ricerca` per ultimo.
-7. Risponde con un riepilogo di due righe: aperti, nuovi (con titoli) e chiusi.
-
-## Installazione
-
-1. Copia `SKILL.md` nella cartella della skill (ad esempio `concorsi-inpa/SKILL.md`).
-2. Sostituisci l'URL della pagina artifact nel file con la tua.
-3. Carica la skill in Claude e, se vuoi, programmala come attività giornaliera.
+## Schema dati
+- `config/ricerca`: `regioneId`, `nome`, `ultimoAggiornamento`, `giornoUltimaEsecuzione`, `totale`, `paroleScartate[]`, `paroleInteresse[]` (le ultime due opzionali).
+- `concorsi/{id}`: `scope`, `attivo`, `primaVolta`, `ultimaVolta`, `titolo`, `codice`, `ente`, `sedi[]`, `categorie[]`, `procedura`, `numPosti`, `figura`, `dataPubblicazione`, `dataScadenza`, `testo`.
+- `stato/{id}`: `{v:'letto'|'scartato', at}`. Per ripristinare un concorso si elimina il documento.
 
 ## Note
-
-- Il filtro regionale include anche molti avvisi "Nazionale": è normale.
-- Il dettaglio di un concorso è su `https://www.inpa.gov.it/bandi-e-avvisi/dettaglio-bando-avviso/?concorso_id=<ID>`.
-- Quando i nuovi concorsi sono molti, l'output del browser viene stampato a blocchi da circa 15, perché viene troncato intorno ai 50k caratteri.
+- Il filtro regionale include anche molti avvisi nazionali: e' normale.
+- Il campo `testo` e' troncato a circa 1500 caratteri: per i dettagli completi si apre la pagina del bando su inPA.
+- Date e "oggi" sempre in fuso Europe/Rome.
