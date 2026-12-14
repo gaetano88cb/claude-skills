@@ -20,6 +20,7 @@ The folder name matches the `name` field in the `SKILL.md` frontmatter.
 | Skill | Description |
 |---|---|
 | [concorsi-inpa](concorsi-inpa/) | Every morning, downloads the open public job competitions from inPA for the chosen Italian region and syncs them into the Concorsi inPA page; the list can also be managed from chat. |
+| [family-medications](family-medications/) | Tracks the family's medications: who takes what and when, how much is left, and what to ask the doctor for at the next visit. English and Italian. |
 
 ## Adding a new skill
 

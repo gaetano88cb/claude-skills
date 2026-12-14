@@ -1,0 +1,148 @@
+{
+  "settings": {
+    "timezone": "Europe/Rome",
+    "lead_days": 7,
+    "cover_days": 30
+  },
+  "medications": [
+    {
+      "id": "dad-ramipril",
+      "person": "Dad",
+      "name": "Ramipril",
+      "strength": "5 mg",
+      "form": "tablets",
+      "units_per_pack": 28,
+      "schedule": [
+        {
+          "time": "08:00",
+          "amount": 1
+        }
+      ],
+      "days": "all",
+      "stock": {
+        "units": 20,
+        "as_of": "2026-12-14"
+      }
+    },
+    {
+      "id": "dad-metformin",
+      "person": "Dad",
+      "name": "Metformin",
+      "strength": "500 mg",
+      "form": "tablets",
+      "units_per_pack": 60,
+      "schedule": [
+        {
+          "time": "08:00",
+          "amount": 1,
+          "note": "with breakfast"
+        },
+        {
+          "time": "20:00",
+          "amount": 1,
+          "note": "with dinner"
+        }
+      ],
+      "days": "all",
+      "stock": {
+        "units": 70,
+        "as_of": "2026-12-14"
+      }
+    },
+    {
+      "id": "mum-eutirox",
+      "person": "Mum",
+      "name": "Eutirox",
+      "strength": "50 mcg",
+      "form": "tablets",
+      "units_per_pack": 50,
+      "schedule": [
+        {
+          "time": "07:00",
+          "amount": 1,
+          "note": "on an empty stomach"
+        }
+      ],
+      "days": "all",
+      "stock": {
+        "units": 9,
+        "as_of": "2026-12-14"
+      }
+    },
+    {
+      "id": "mum-vitamin-d",
+      "person": "Mum",
+      "name": "Vitamin D",
+      "strength": "25,000 IU",
+      "form": "vials",
+      "units_per_pack": 2,
+      "schedule": [
+        {
+          "time": "13:00",
+          "amount": 1
+        }
+      ],
+      "days": {
+        "every": 14
+      },
+      "start": "2026-12-01",
+      "stock": {
+        "units": 1,
+        "as_of": "2026-12-14"
+      }
+    },
+    {
+      "id": "grandma-aspirin",
+      "person": "Grandma",
+      "name": "Cardioaspirin",
+      "strength": "100 mg",
+      "form": "tablets",
+      "units_per_pack": 30,
+      "schedule": [
+        {
+          "time": "13:00",
+          "amount": 1,
+          "note": "after lunch"
+        }
+      ],
+      "days": "all",
+      "stock": {
+        "units": 45,
+        "as_of": "2026-12-14"
+      }
+    },
+    {
+      "id": "grandma-lasix",
+      "person": "Grandma",
+      "name": "Lasix",
+      "strength": "25 mg",
+      "form": "tablets",
+      "units_per_pack": 30,
+      "schedule": [
+        {
+          "time": "08:00",
+          "amount": 0.5
+        }
+      ],
+      "days": [
+        "mon",
+        "wed",
+        "fri"
+      ],
+      "stock": {
+        "units": 4,
+        "as_of": "2026-12-14"
+      }
+    },
+    {
+      "id": "grandma-paracetamol",
+      "person": "Grandma",
+      "name": "Paracetamol",
+      "strength": "500 mg",
+      "form": "tablets",
+      "as_needed": true,
+      "prescription": false,
+      "note": "for pain, no more than the doctor allows"
+    }
+  ]
+}

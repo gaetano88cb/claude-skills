@@ -1,0 +1,42 @@
+# `family-medications.json` format
+
+A complete example is in `example-family-medications.json` next to this file.
+Field names are English. Values (people, medication names, notes) can be in any
+language: write them the way the family says them.
+
+## settings (all optional)
+
+| field | default | meaning |
+|---|---|---|
+| `timezone` | `Europe/Rome` | timezone used for "now" |
+| `lead_days` | 7 | days before running out by which the prescription must be in hand (doctor + pharmacy) |
+| `cover_days` | 30 | each visit should make everything last at least this long; higher = fewer visits |
+| `language` | `en` | default output language of the script (`en` or `it`); `--lang` overrides it |
+
+## one medication
+
+| field | required | example | notes |
+|---|---|---|---|
+| `id` | yes | `"dad-ramipril"` | person-medication, lowercase, no spaces; unique |
+| `person` | yes | `"Dad"` / `"Papà"` | what the family calls that person |
+| `name` | yes | `"Ramipril"` | name on the box |
+| `strength` | no | `"5 mg"` | as written on the box |
+| `form` | no | `"tablets"` / `"compresse"` | plural: tablets, capsules, sachets, vials, drops… |
+| `units_per_pack` | yes* | `28` | units in one box. *Not needed for `as_needed` |
+| `schedule` | yes* | `[{"time": "08:00", "amount": 1, "note": "with breakfast"}]` | `amount` can be 0.5 |
+| `days` | no | `"all"` | or `["mon","wed","fri"]` (Italian `lun`…`dom` also accepted) or `{"every": 14}` (counted from `start`) |
+| `start` / `end` | no | `"2026-12-01"` | cycles, antibiotics, etc. |
+| `stock` | yes* | `{"units": 20, "as_of": "2026-12-14"}` | units at home at the start of that day (or `"2026-12-14T10:30"`) |
+| `as_needed` | no | `true` | no schedule, never subtracted |
+| `prescription` | no | `false` | goes in the "pharmacy, no prescription" list instead of the doctor's |
+| `max_packs_per_prescription` | no | `2` | if the doctor cannot prescribe more at once |
+| `paused` | no | `true` | therapy stopped but kept on the list |
+| `note` | no | `"for pain"` | shown for as-needed medications |
+
+Drops and syrups: use the dose (drops or ml) as the unit and put what the bottle
+holds in `units_per_pack`. It is an estimate: when the bottle looks nearly empty,
+a `count` puts the numbers right.
+
+Files made with the first, Italian version of this skill (`farmaci-famiglia.json`,
+with keys such as `farmaci`, `scorta`, `orari`) are read as they are and saved
+with English keys the next time they change.
