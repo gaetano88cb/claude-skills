@@ -1,28 +1,28 @@
 # claude-skills
 
-Raccolta delle mie skill per Claude. Ogni skill vive in una cartella propria, con dentro il suo `SKILL.md` (le istruzioni per Claude) e un `README.md` (la descrizione per chi legge).
+A collection of my skills for Claude. Each skill lives in its own folder, containing its `SKILL.md` (the instructions for Claude) and a `README.md` (the description for human readers).
 
-## Struttura
+## Structure
 
 ```
 claude-skills/
-├── README.md              ← questo file
-└── <nome-skill>/
-    ├── SKILL.md           ← istruzioni della skill (obbligatorio)
-    ├── README.md          ← descrizione e uso
-    └── ...                ← eventuali script, riferimenti, risorse
+├── README.md              ← this file
+└── <skill-name>/
+    ├── SKILL.md           ← skill instructions (required)
+    ├── README.md          ← description and usage
+    └── ...                ← optional scripts, references, assets
 ```
 
-Il nome della cartella coincide con il campo `name` nel frontmatter di `SKILL.md`.
+The folder name matches the `name` field in the `SKILL.md` frontmatter.
 
-## Skill
+## Skills
 
-| Skill | Descrizione |
+| Skill | Description |
 |---|---|
-| [concorsi-inpa](concorsi-inpa/) | Scarica ogni mattina i concorsi aperti da inPA per la regione scelta e li sincronizza nella pagina Concorsi inPA; gestione dell'elenco anche in chat. |
+| [concorsi-inpa](concorsi-inpa/) | Every morning, downloads the open public job competitions from inPA for the chosen Italian region and syncs them into the Concorsi inPA page; the list can also be managed from chat. |
 
-## Aggiungere una nuova skill
+## Adding a new skill
 
-1. Crea una cartella `nome-skill/` (minuscole e trattini).
-2. Mettici dentro `SKILL.md` con il frontmatter `name` e `description`.
-3. Aggiungi un `README.md` e una riga nella tabella qui sopra.
+1. Create a `skill-name/` folder (lowercase, hyphen-separated).
+2. Add a `SKILL.md` with the `name` and `description` frontmatter fields.
+3. Add a `README.md` and a row to the table above.
