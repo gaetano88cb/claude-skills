@@ -15,7 +15,7 @@ A skill that downloads the open public job competitions (*concorsi*) from the in
 - Chat actions (filters, read, dismissed, cleanup, configuration) only work on the database and don't need the browser.
 
 ## Installation and first run
-1. Zip this folder as `concorsi-inpa.skill` and add it to the skills of your Claude account. From the repository root: `zip -r concorsi-inpa.skill concorsi-inpa -x '*/tests/*'`.
+1. Zip this folder as `concorsi-inpa.skill` and add it to the skills of your Claude account. From the repository root: `zip -r concorsi-inpa.skill concorsi-inpa -x '*/tests/*' '*/evals/*'`.
 2. Open the Claude desktop app and type `/concorsi-inpa`.
 3. Choose the region. The skill creates a private **Concorsi inPA** page, yours only, and fills it.
 
@@ -24,8 +24,10 @@ From then on the skill finds the page by its title: do not rename it. Each perso
 ## Contents
 - `SKILL.md`: instructions for Claude.
 - `assets/page.html`: the page created on first run.
-- `references/extract.js`: scripts that read inPA from the built-in browser.
+- `references/chat-actions.md`: the chat actions and their safety rules, read only when needed.
+- `scripts/extract.js`: scripts that read inPA from the built-in browser.
 - `tests/skill.test.mjs`: tests, run with `node --test concorsi-inpa/tests/skill.test.mjs` from the repository root.
+- `evals/`: test prompts that check how Claude uses the skill. They need the desktop app and write to a real page, so run them on a test account.
 
 ## How to use it
 - **Update**: run the skill (or schedule it every morning). It only prints the parameters used (region, status, pagination) and then proceeds.

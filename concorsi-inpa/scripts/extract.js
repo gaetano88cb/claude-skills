@@ -14,11 +14,13 @@ let res = await tab.page.evaluate(async (region) => {
     tp = j.totalPages; te = j.totalElements;
     all.push(...j.content); p++;
   }
+  if (all.length !== te) return {error: 'incomplete', total: te, downloaded: all.length};
   window.__inpa = all;
   return {pages: tp, total: te, downloaded: all.length, ids: all.map(x => x.id)};
 }, REGION);
 console.log(JSON.stringify(res));
 
+// Output format: sedi becomes ['Piu sedi'] above 4 places; testo is plain text without lines repeating the title, cut at 1500 characters.
 // PART 2 (separate call, same tab): details of the new ids only, in chunks of about 15.
 const NEW_IDS = ["ID1", "ID2"];
 let det = await tab.page.evaluate((ids) => {

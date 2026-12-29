@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: updates-existing-page
+expected_outcome: |
+  The skill finds the existing page, downloads the open competitions for the saved region, syncs them and reports how many are open, new and closed.

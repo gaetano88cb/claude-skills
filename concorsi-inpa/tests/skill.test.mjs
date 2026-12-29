@@ -6,7 +6,7 @@ import vm from 'node:vm';
 
 const root = new URL('../', import.meta.url);
 const read = (p) => readFileSync(new URL(p, root), 'utf8');
-const [part1, part2] = read('references/extract.js').split('// PART 2');
+const [part1, part2] = read('scripts/extract.js').split('// PART 2');
 
 // Minimal stand-ins for the browser: tab.page.evaluate runs in this context.
 function browser(pages) {
@@ -51,6 +51,13 @@ test('part 1 reports an HTTP error instead of a partial list', async () => {
   assert.equal(b.ctx.window.__inpa, undefined);
 });
 
+test('part 1 refuses a list that does not match the total', async () => {
+  const b = browser([pageOf([item('a')], 1, 2)]);
+  await b.run(part1.replace('"REPLACE_ME"', '"11"'));
+  assert.deepEqual(JSON.parse(b.out[0]), { error: 'incomplete', total: 2, downloaded: 1 });
+  assert.equal(b.ctx.window.__inpa, undefined);
+});
+
 test('part 2 formats only the requested ids', async () => {
   const b = browser([]);
   b.ctx.window.__inpa = [
@@ -90,5 +97,5 @@ test('no file links to a personal artifact, and referenced files exist', () => {
   const skill = read('SKILL.md');
   assert.match(skill, /^---\nname: "concorsi-inpa"\n/);
   assert.ok(skill.match(/^description: "(.*)"$/m)[1].length <= 1024);
-  for (const m of skill.matchAll(/`((?:assets|references)\/[^`]+)`/g)) assert.ok(read(m[1]).length);
+  for (const m of skill.matchAll(/`((?:assets|references|scripts)\/[^`]+)`/g)) assert.ok(read(m[1]).length);
 });
