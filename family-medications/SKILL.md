@@ -1,6 +1,6 @@
 ---
 name: family-medications
-description: Manages the family's medications, in English or Italian. Use when someone asks who has to take what (now, tonight, tomorrow), how much is left, what to ask the doctor for or when to go, says they bought or counted medicines, or describes, changes or stops a therapy. Also in Italian - "chi deve prendere cosa", "cosa chiedo al medico", "ho comprato", "farmaci", "ricetta", "terapia".
+description: "Manages the family's medications, in English or Italian - who takes what, how much is left, when to see the doctor and what to ask for. Use it whenever someone at home asks what to take (now, tonight, tomorrow), whether a medicine is running out, or what to ask the doctor for; says they asked for a prescription, bought, collected or counted medicines; describes, changes or stops a therapy; or wants a reminder about refills, even if they don't mention a list or a skill. Also in Italian - \"chi deve prendere cosa\", \"cosa chiedo al medico\", \"sta finendo\", \"ho chiesto le ricette\", \"ho comprato\", \"farmaci\", \"ricetta\", \"terapia\". Not for general questions about what a drug does or its side effects."
 ---
 
 # Family medications
@@ -29,7 +29,7 @@ same thing and works as it is. Look in this order:
 1. attached to this conversation;
 2. on Google Drive, if the Drive connector is available: search for either name
    and download it;
-3. if it is nowhere, this is the first time: go to step 4 (setup).
+3. if it is nowhere, this is the first time: go to section 4 (setup).
 
 Copy it into the working directory and work on the copy.
 
@@ -44,18 +44,76 @@ python3 <skill-folder>/scripts/meds.py --file family-medications.json --lang <it
 | "who takes what?", "what does Dad take tonight?" / "chi deve prendere cosa?" | `today` (another day: `today --date YYYY-MM-DD`) |
 | "how much is left?", "what's running out?" / "cosa sta finendo?" | `stock` |
 | "what do I ask the doctor for?", "when should I go?" / "cosa chiedo al medico?" | `refill` |
-| "I bought the Eutirox", "I got everything on the list" / "ho comprato…" | `buy ID [PACKS]` (once per medication; no number = 1 pack) |
+| "I bought the Eutirox", "I got everything on the list" / "ho comprato…", "ho ritirato…" | `form`, then `collect` with her answers: see "Collecting at the pharmacy" |
 | "actually there are 12 left" / "in realtà ne ho 12" | `count ID UNITS` |
+| "I went to the doctor", "I sent the request" / "ho chiesto le ricette" | `request all`, or `request ID PACKS` if only some or a different number (`0` undoes it) |
 | new therapy, dose or time changed, therapy stopped | `freeze ID`, then edit the file, then `check` |
 
 When a question covers several things ("what do I need to do today?") run both
 `today` and `refill` and answer in a single message.
 
 `refill` batches requests: it works out the day of the next visit (when the
-first medication enters its notice period) and, at that visit, has her ask for
-**everything** that would run out before the following one, with the number of
-packs. That means seeing the doctor about once a month instead of several times
-a week. If the visit comes out as "NOW", say that first.
+first prescription medication enters its notice period) and, at that visit, has
+her ask for **everything** that would run out before the following one, with the
+number of packs. That means seeing the doctor about once a month instead of
+several times a week. If it says "NOW", say that first.
+
+- Doctor and pharmacy are separate: something bought without a prescription
+  never causes a visit. If the script only gives a "Pharmacy" date, don't
+  mention the doctor.
+- "Already requested" means the prescription was asked for but not collected:
+  the next step is the pharmacy, not the doctor. A request lapses after 30 days
+  (`request_valid_days`).
+- "Following visit" appears when the doctor can only prescribe part of what is
+  needed. Pass that date on; don't promise a month.
+
+Every command first checks the file and stops with "Problems in the file" if
+something is wrong. Fix it before answering, asking her for any value you don't
+know. Never answer from a file that doesn't pass.
+
+### Collecting at the pharmacy
+
+The box handed over is often a generic or another brand, with a different number
+of units from the one prescribed. If the usual number is assumed, the stock is
+wrong from that day on and a medicine runs out without warning. So before adding
+anything, have her confirm boxes and units per box for each medicine.
+
+1. Run `form`. It lists what was waiting to be collected, already filled in. If
+   she named only some medicines, run `form ID ID`. For a medicine not on file,
+   do the setup in section 4 first.
+2. Show it with the tool that renders HTML in the chat (`show_widget`, title
+   `pharmacy_collection`), passing the output exactly as printed. Say in one line
+   to copy the number of units from the box and to put 0 boxes for anything she
+   did not collect. Then stop and wait: nothing is recorded until she confirms.
+   If there is no such tool, ask the same thing in one message, listing each
+   medicine with the expected boxes and units. Show the form even if she says
+   "I got everything", since that doesn't tell you the size of the boxes. Skip it
+   only if she already gave boxes and units for every medicine, or sent photos
+   that show them (then read them back and ask her to confirm).
+3. Her confirmation arrives as a message with a code in brackets on each line,
+   such as `[dad-ramipril=1x28]`. Pass them all to one command:
+   `collect dad-ramipril=1x28 mum-eutirox=0`. Boxes of different sizes:
+   `ID=1x28+1x30`.
+4. If the box shows a different **strength** from the one on file, don't record
+   it: one tablet would no longer be one dose. Tell her to check with the
+   pharmacist or doctor before using it.
+
+A medicine with 0 boxes, or fewer than expected, stays "still to collect":
+`today` and `remind` keep showing it until it is collected. The script also
+prints `REMIND ON <date>` (two days later, or sooner if it is about to run out).
+Create a one-time scheduled task for that date at 9:00 in her time zone, without
+asking again: the form already tells her she will be reminded. One task covers
+all the medicines. Its prompt must stand on its own:
+
+- file on Drive: the prompt in section 6, which stays silent if she has
+  collected everything in the meantime;
+- file not on Drive: a message naming person, medicine and boxes still to
+  collect, adding "ignore this if you already have it".
+
+Tell her the day of the reminder. If no scheduling tool is available, say that
+plainly and give her the date to note down. If the script says the medicine
+stays on the doctor's list, ask whether she already has the prescription: if so,
+run `request ID PACKS` and then `collect ID=0`.
 
 ## 3. Answer simply
 
@@ -71,6 +129,10 @@ a week. If the visit comes out as "NOW", say that first.
   she asks and the tools allow; otherwise write it out to copy.
 
 ## 4. Setup and changes
+
+Before writing or editing the file by hand, read `references/data-format.md`.
+`references/example-family-medications.json` shows a complete file: copy its
+structure, never its people or medicines.
 
 First time: have her describe the family **one person at a time**. For each
 medication you need: name and strength, how many units and at what time, on
@@ -90,16 +152,34 @@ doctor decided. For doubts about a therapy, refer to the doctor or pharmacist.
 
 ## 5. Always save
 
-After any command that changes the file (`buy`, `count`, `freeze`, manual edits)
-put it back where you found it:
+After any command that changes the file (`collect`, `count`, `request`, `freeze`,
+manual edits) put it back where you found it, because the next conversation
+starts from that file:
 
 - on Drive: update the same file (at first setup, create it there if the
   connector is available);
 - if it was attached or there is no Drive: give back the updated file and remind
   her, in one line, to attach this one in the next conversation.
 
-Questions (`today`, `stock`, `refill`) don't change the file: nothing to save.
+Questions (`today`, `stock`, `refill`, `remind`, `form`) don't change the file: nothing to save.
 
 Now and then, when she records a purchase, suggest counting one or two
 nearly-finished medicines by hand: the estimate only holds if the therapy is
 really followed.
+
+## 6. Weekly reminder
+
+The family's real problem is forgetting, so once the data file is on Drive offer
+a weekly scheduled task (it cannot work with a file that is only attached to a
+chat). Create it only if she agrees, asking for the day and time. Its prompt
+must stand on its own:
+
+> Use the family-medications skill. Download `<name of her data file>` from
+> Google Drive and run `remind`. If it prints "NOTHING TO DO" / "NIENTE DA
+> FARE", stop without writing anything. Otherwise send a short message in the
+> family's language: when to go to the doctor or pharmacy, and what to get.
+> Don't change the file and don't write to the doctor. If the file cannot be
+> found or has problems, say so: a failed check must not look like "all fine".
+
+`remind` looks 7 days ahead, up to the next weekly check. For another frequency
+use `remind --days N`, with N = days between checks.
