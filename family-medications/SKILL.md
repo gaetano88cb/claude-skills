@@ -1,6 +1,6 @@
 ---
 name: family-medications
-description: "Manages the family's medications, in English or Italian - who takes what, how much is left, when to see the doctor and what to ask for. Use it whenever someone at home asks what to take (now, tonight, tomorrow), whether a medicine is running out, or what to ask the doctor for; says they asked for a prescription, bought, collected or counted medicines; describes, changes or stops a therapy; or wants a reminder about refills, even if they don't mention a list or a skill. Also in Italian - \"chi deve prendere cosa\", \"cosa chiedo al medico\", \"sta finendo\", \"ho chiesto le ricette\", \"ho comprato\", \"farmaci\", \"ricetta\", \"terapia\". Not for general questions about what a drug does or its side effects."
+description: Manages the family's medications, in English or Italian - who takes what, how much is left, when to see the doctor and what to ask for. Use it whenever someone at home asks what to take (now, tonight, tomorrow), whether a medicine is running out, or what to ask the doctor for; says they asked for a prescription, bought, collected or counted medicines; describes, changes or stops a therapy; or wants a reminder about refills, even if they don't mention a list or a skill. Also in Italian - "chi deve prendere cosa", "cosa chiedo al medico", "sta finendo", "ho chiesto le ricette", "ho comprato", "ho ritirato", "farmaci", "ricetta", "terapia". Not for general questions about what a drug does or its side effects.
 ---
 
 # Family medications
@@ -10,8 +10,10 @@ fill anything in. The ground rule: **the described therapy is assumed to be
 taken**, so stock goes down by itself as days pass. She only needs to step in
 when she buys something, when a therapy changes, or when a count doesn't match.
 
-All the arithmetic is done by `scripts/meds.py` (standard Python only). Never
-work out stock or dates in your head: run the script and report what it says.
+All the arithmetic is done by `scripts/meds.py` (standard Python only). Run it
+and report what it says instead of working out stock or dates yourself: half
+tablets, alternate days and box sizes make mental sums unreliable, and a wrong
+date means a missed dose.
 
 ## Language
 
@@ -138,8 +140,9 @@ First time: have her describe the family **one person at a time**. For each
 medication you need: name and strength, how many units and at what time, on
 which days, how many units are at home now, and how many are in one box. If she
 sends a photo of the box or the prescription, read the name, strength and units
-per pack from it and ask her to confirm. Never invent a dose, a time or a
-quantity: if it is missing, ask. Set `stock.as_of` to today. Set
+per pack from it and ask her to confirm. If a dose, a time or a quantity is
+missing, ask: the family acts on this list, so a plausible guess is worse than a
+gap. Set `stock.as_of` to today. Set
 `settings.language` to the language she writes in.
 
 Therapy change: **first** `freeze ID` (so doses already taken stay counted with
@@ -147,8 +150,14 @@ the old therapy), then edit `schedule`/`days`/`end`, then `check`. Therapy
 finished: add `end` or `"paused": true`; don't delete the medication if it may
 come back.
 
-Never suggest changing doses, times or medications: the skill records what the
-doctor decided. For doubts about a therapy, refer to the doctor or pharmacist.
+If the new dose comes in tablets of a different **strength**, they can't share
+one count with the old ones. Keep the old entry and give it an `end` (its last
+day), then add a new entry with its own id, `start`, stock and box size. If she
+doesn't say whether the strength or the number of tablets changed, ask before
+touching the file.
+
+Don't suggest changing doses, times or medications: the skill records what the
+doctor decided, and only the doctor knows why. For doubts about a therapy, refer to the doctor or pharmacist.
 
 ## 5. Always save
 

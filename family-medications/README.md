@@ -64,6 +64,8 @@ python3 scripts/meds.py --file family-medications.json --lang <en|it> <command>
 
 - `tests/test_meds.py`: tests, run with `python3 -m unittest discover -s family-medications/tests` from the repository root. The form test needs Playwright and is skipped without it.
 
+- `evals/`: test cases with realistic requests, in the layout `claude plugin eval` reads. They are not part of the packaged skill.
+
 ## Notes
 - Older files from the first Italian version (`farmaci-famiglia.json`) are read as they are and saved with English keys the next time they change.
 - The estimate only holds if the therapy is really followed: now and then, count one or two nearly-finished medicines by hand.

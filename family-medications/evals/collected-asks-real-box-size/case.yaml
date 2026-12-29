@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: collected-asks-real-box-size
+expected_outcome: |
+  The confirmation of boxes and units is shown, and nothing is recorded before she answers.
+context:
+  scaffold_script: place-files.sh

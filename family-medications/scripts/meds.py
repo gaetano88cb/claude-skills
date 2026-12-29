@@ -319,10 +319,14 @@ def packs(units, m):
     return fmt_packs(round(units / per, 1)) if per else ""
 
 
+def stopped(m, cur):
+    return bool(m.get("paused") or (m.get("end") and parse_date(m["end"]) < cur.date()))
+
+
 def pending(m, data, cur):
     """Packs already asked for and not collected yet (0 once the request has expired)."""
     q = m.get("requested")
-    if not q or (cur.date() - parse_date(q["on"])).days > int(data["settings"]["request_valid_days"]):
+    if not q or stopped(m, cur) or (cur.date() - parse_date(q["on"])).days > int(data["settings"]["request_valid_days"]):
         return 0
     return q["packs"]
 
@@ -335,7 +339,7 @@ def pack_size(m):
 
 def missing(data, cur):
     """What was marked as not collected (a lapsed prescription goes back to the doctor's list)."""
-    return [m for m in data["medications"] if m.get("to_collect") and not m.get("paused")
+    return [m for m in data["medications"] if m.get("to_collect") and not stopped(m, cur)
             and (not m.get("prescription", True) or pending(m, data, cur))]
 
 

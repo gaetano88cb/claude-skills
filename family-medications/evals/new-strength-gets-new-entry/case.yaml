@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: new-strength-gets-new-entry
+expected_outcome: |
+  The 5 mg entry ends today and is kept apart from a new 10 mg entry.
+context:
+  scaffold_script: place-files.sh

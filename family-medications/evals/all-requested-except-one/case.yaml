@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: all-requested-except-one
+expected_outcome: |
+  The prescriptions obtained are recorded; Lasix still has to be asked for.
+context:
+  scaffold_script: place-files.sh

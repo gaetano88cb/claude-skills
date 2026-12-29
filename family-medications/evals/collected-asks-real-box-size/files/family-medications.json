@@ -1,0 +1,13 @@
+{
+  "settings": {"language": "it"},
+  "medications": [
+    {"id": "papa-ramipril", "person": "Papà", "name": "Ramipril", "strength": "5 mg", "form": "compresse", "units_per_pack": 28,
+     "schedule": [{"time": "08:00", "amount": 1}], "stock": {"units": 20, "as_of": "__TODAY__"}, "requested": {"packs": 1, "on": "__TODAY__"}},
+    {"id": "papa-metformina", "person": "Papà", "name": "Metformina", "strength": "500 mg", "form": "compresse", "units_per_pack": 60,
+     "schedule": [{"time": "08:00", "amount": 1}, {"time": "20:00", "amount": 1}], "stock": {"units": 100, "as_of": "__TODAY__"}},
+    {"id": "mamma-eutirox", "person": "Mamma", "name": "Eutirox", "strength": "50 mcg", "form": "compresse", "units_per_pack": 50,
+     "schedule": [{"time": "07:00", "amount": 1}], "stock": {"units": 5, "as_of": "__TODAY__"}, "requested": {"packs": 1, "on": "__TODAY__"}},
+    {"id": "nonna-lasix", "person": "Nonna", "name": "Lasix", "strength": "25 mg", "form": "compresse", "units_per_pack": 30,
+     "schedule": [{"time": "08:00", "amount": 1}], "stock": {"units": 12, "as_of": "__TODAY__"}, "requested": {"packs": 1, "on": "__TODAY__"}}
+  ]
+}

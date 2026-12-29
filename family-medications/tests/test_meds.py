@@ -222,6 +222,15 @@ class Collect(Base):
         self.run_cmd("collect", "a=0")
         self.assertNotIn("Still to collect", self.run_cmd("today", now="2027-01-20T10:00"))
 
+    def test_stopped_therapy_is_never_to_collect(self):
+        waiting = {"requested": {"packs": 1, "on": "2026-12-12"}, "to_collect": {"packs": 1, "remind_on": "2026-12-14"}}
+        for stop in ({"paused": True}, {"end": "2026-12-13"}):
+            with self.subTest(stop):
+                self.write(med("a", 3, **waiting, **stop))
+                self.assertIn("NOTHING", self.run_cmd("remind"))
+                self.assertNotIn("Still to collect", self.run_cmd("today"))
+                self.assertIn("Nothing is waiting", self.run_cmd("form", ok=False))
+
     def form_data(self, *args, **kw):
         return json.loads(re.search(r"var D=(.*),T=D\.text", self.run_cmd("form", *args, **kw))[1])
 

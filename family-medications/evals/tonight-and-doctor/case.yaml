@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: tonight-and-doctor
+expected_outcome: |
+  One short answer in Italian with the evening dose and the list for the doctor.
+context:
+  scaffold_script: place-files.sh
