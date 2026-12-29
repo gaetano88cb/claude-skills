@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: first-analysis
+expected_outcome: |
+  Analysis, nine models compared with trades, pros and cons, and a question on which to follow.
+context:
+  scaffold_script: place-files.sh

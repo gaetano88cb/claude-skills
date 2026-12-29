@@ -20,6 +20,7 @@ The folder name matches the `name` field in the `SKILL.md` frontmatter.
 | Skill | Description |
 |---|---|
 | [concorsi-inpa](concorsi-inpa/) | Downloads the open public job competitions from inPA for the chosen Italian region and syncs them into your own private page, created on first run; the list can also be managed from chat. |
+| [etf-portfolio-coach](etf-portfolio-coach/) | Compares your open positions (CSV, Excel or Google Sheets) with nine ETF model portfolios, lists the trades needed for each with pros and cons, saves the one you choose and works out later rebalancing. English and Italian. |
 | [family-medications](family-medications/) | Tracks the family's medications: who takes what and when, how much is left, and what to ask the doctor for at the next visit. Confirms the real box sizes at the pharmacy and reminds about what was not collected. English and Italian. |
 
 ## Adding a new skill

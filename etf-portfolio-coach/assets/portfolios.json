@@ -1,0 +1,43 @@
+{
+  "world_weights": {
+    "as_of": "2026-10-30",
+    "note": "Derived from the US weights of MSCI ACWI (64.63%) and MSCI World (72.77%). Refresh when regional ETFs are in use.",
+    "eq_world": {"eq_us": 0.646, "eq_dev": 0.242, "eq_em": 0.112},
+    "eq_dev_world": {"eq_us": 0.728, "eq_dev": 0.272}
+  },
+  "portfolios": {
+    "all-world": {"name": "100% All-World", "targets": {"eq_world": 100}},
+    "80-20": {"name": "Bogleheads 80/20", "targets": {"eq_world": 80, "bond_agg": 20}, "accept": {"bond_agg": ["bond_gov_mid", "bond_corp"]}},
+    "60-40": {"name": "60/40", "targets": {"eq_world": 60, "bond_agg": 40}, "accept": {"bond_agg": ["bond_gov_mid", "bond_corp"]}},
+    "buffett-90-10": {"name": "Buffett 90/10", "targets": {"eq_us": 90, "bond_gov_short": 10}, "accept": {"bond_gov_short": ["cash"]}},
+    "permanent": {"name": "Permanent Portfolio (Browne)", "targets": {"eq_world": 25, "bond_gov_long": 25, "cash": 25, "gold": 25}, "accept": {"cash": ["bond_gov_short"]}},
+    "all-weather": {"name": "All Weather (Dalio)", "targets": {"eq_world": 30, "bond_gov_long": 40, "bond_gov_mid": 15, "gold": 7.5, "commodities": 7.5}},
+    "golden-butterfly": {"name": "Golden Butterfly (Tyler)", "targets": {"eq_world": 20, "eq_small_value": 20, "bond_gov_long": 20, "bond_gov_short": 20, "gold": 20}, "accept": {"bond_gov_short": ["cash"]}},
+    "swensen": {"name": "Swensen (Yale)", "targets": {"eq_us": 30, "eq_dev": 15, "eq_em": 5, "reit": 20, "bond_gov_mid": 15, "bond_infl": 15}},
+    "ivy": {"name": "Ivy 5x20 (Faber)", "targets": {"eq_us": 20, "eq_dev": 20, "bond_gov_mid": 20, "reit": 20, "commodities": 20}}
+  },
+  "products": {
+    "eq_world": {"isin": "IE00BK5BQT80", "ticker": "VWCE", "name": "Vanguard FTSE All-World UCITS ETF Acc"},
+    "eq_dev_world": {"isin": "IE00B4L5Y983", "ticker": "SWDA", "name": "iShares Core MSCI World UCITS ETF Acc"},
+    "eq_us": {"isin": "IE00B5BMR087", "ticker": "CSSPX", "name": "iShares Core S&P 500 UCITS ETF Acc"},
+    "eq_em": {"isin": "IE00BKM4GZ66", "ticker": "EIMI", "name": "iShares Core MSCI EM IMI UCITS ETF Acc"},
+    "bond_agg": {"isin": "IE00BDBRDM35", "ticker": "AGGH", "name": "iShares Core Global Aggregate Bond UCITS ETF EUR Hedged"},
+    "bond_gov_short": {"isin": "IE00B14X4Q57", "ticker": "IBGS", "name": "iShares EUR Govt Bond 1-3yr UCITS ETF"},
+    "bond_gov_mid": {"isin": "IE00B1FZS806", "ticker": "IBGM", "name": "iShares EUR Govt Bond 7-10yr UCITS ETF"},
+    "bond_gov_long": {"isin": "IE00B1FZS913", "ticker": "IBGL", "name": "iShares EUR Govt Bond 15-30yr UCITS ETF"},
+    "bond_infl": {"isin": "IE00B0M62X26", "ticker": "IBCI", "name": "iShares EUR Inflation Linked Govt Bond UCITS ETF"},
+    "reit": {"isin": "IE00B1FZS350", "ticker": "IWDP", "name": "iShares Developed Markets Property Yield UCITS ETF"},
+    "gold": {"isin": "IE00B579F325", "ticker": "SGLD", "name": "Invesco Physical Gold ETC"},
+    "commodities": {"isin": "IE00BD6FTQ80", "ticker": "CMOD", "name": "Invesco Bloomberg Commodity UCITS ETF"},
+    "cash": {"isin": "LU0290358497", "ticker": "XEON", "name": "Xtrackers II EUR Overnight Rate Swap UCITS ETF"}
+  },
+  "known": {
+    "IE00BFMXXD54": {"eq_us": 100},
+    "IE00BG47KH54": {"bond_agg": 100},
+    "JE00B1VS3770": {"gold": 100},
+    "IE00BMVB5R75": {"eq_world": 80, "bond_agg": 20},
+    "IE00BMVB5P51": {"eq_world": 60, "bond_agg": 40},
+    "IE00BMVB5M21": {"eq_world": 40, "bond_agg": 60},
+    "IE00BMVB5K07": {"eq_world": 20, "bond_agg": 80}
+  }
+}

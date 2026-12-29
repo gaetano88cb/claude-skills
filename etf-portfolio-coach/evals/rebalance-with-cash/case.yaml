@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: rebalance-with-cash
+expected_outcome: |
+  Reads the saved choice and works out purchases with the new cash.
+context:
+  scaffold_script: place-files.sh

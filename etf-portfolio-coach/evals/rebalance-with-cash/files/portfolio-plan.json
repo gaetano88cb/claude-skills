@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "settings": {
+    "drift_points": 5.0,
+    "drift_relative": 25.0,
+    "min_order": 100.0,
+    "fractional": false,
+    "tax_country": "IT"
+  },
+  "source": null,
+  "assets": {
+    "IE00BM67HT60": {
+      "mix": {
+        "eq_other": 100.0
+      }
+    },
+    "IT0003128367": {
+      "mix": {
+        "stock": 100.0
+      },
+      "excluded": true
+    },
+    "IT0005377152": {
+      "mix": {
+        "bond_gov_long": 100.0
+      }
+    },
+    "BTCE": {
+      "mix": {
+        "crypto": 100.0
+      },
+      "excluded": true
+    }
+  },
+  "choice": {
+    "portfolio": "60-40",
+    "model": {
+      "name": "60/40",
+      "targets": {
+        "eq_world": 60,
+        "bond_agg": 40
+      },
+      "accept": {
+        "bond_agg": [
+          "bond_gov_mid",
+          "bond_corp"
+        ]
+      }
+    },
+    "chosen_on": "2026-12-29",
+    "products": {}
+  },
+  "history": [
+    {
+      "date": "2026-12-29",
+      "event": "choose",
+      "total": 45300.0,
+      "weights": {
+        "eq_world": 61.8,
+        "bond_agg": 0.0
+      }
+    }
+  ]
+}

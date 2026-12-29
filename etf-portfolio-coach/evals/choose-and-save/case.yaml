@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: choose-and-save
+expected_outcome: |
+  Ordered sell and buy steps, Enel and Bitcoin excluded, choice saved.
+context:
+  scaffold_script: place-files.sh
