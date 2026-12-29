@@ -10,16 +10,25 @@ Commands (add --lang it for Italian output, default en):
   today    [--date YYYY-MM-DD]        who takes what (today or another day)
   stock                               what is left of each medication and when it runs out
   refill                              what to ask the doctor for, and when to go
-  buy      ID [PACKS] [--units N]     record a purchase (updates the file)
+  remind   [--days N]                 same as refill, but only if something is due within N days (default 7)
+  request  ID|all [PACKS]             record that the doctor was asked for the prescription (0 packs = undo)
+  form     [ID ...]                   confirmation form (HTML) for what was collected at the pharmacy
+  collect  ID=PACKSxUNITS ...         record what was collected, with the units printed on the real box
+                                      (updates the file); mixed boxes ID=1x28+1x30; ID=0 = not collected yet
   count    ID UNITS                   correct stock with a real count (updates the file)
   freeze   ID|all                     freeze estimated stock (before changing a therapy)
   check                               validate the data file
+
+Every command checks the data file first and stops if something in it is wrong:
+a mistake must never make a medication silently disappear from the list.
 
 Data files written with the earlier Italian field names are read as well.
 """
 import argparse
 import json
 import math
+import os
+import re
 import sys
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
@@ -29,6 +38,7 @@ DEFAULT_SETTINGS = {
     "timezone": "Europe/Rome",
     "lead_days": 7,       # days of notice needed for prescription + pharmacy
     "cover_days": 30,     # every visit should cover at least this many days
+    "request_valid_days": 30,  # after this, an uncollected prescription must be asked for again
     "language": "en",
 }
 
@@ -54,20 +64,37 @@ TEXT = {
         "today": "Today, {d}", "none": "  No doses scheduled.", "at": "  {t}", "past": "  (already past)",
         "ran_out_flag": "  !! RAN OUT, buy more", "as_needed_head": "\n  As needed (not counted in stock):",
         "stock_head": "Estimated stock on {d}, {t}", "as_needed": "as needed, not estimated",
-        "paused": "paused", "packs": "{n} packs", "until_end": " - therapy ends {d}, enough",
+        "paused": "paused", "pack": "{n} pack", "packs": "{n} packs", "until_end": " - therapy ends {d}, enough",
         "no_future": " - no future doses", "ran_out": "RAN OUT on {d}", "runs_out": "runs out {d} (in {n} days)",
         "nothing": "No medication with stock to track.",
         "go_now": "See the doctor: NOW (today, {d})", "go_on": "Next suggested visit: {d} (in {n} days)",
         "one_visit": "One visit covers about {n} days for the whole family.",
         "doctor": "Ask the doctor for", "otc": "Buy at the pharmacy, no prescription needed",
-        "qty_unknown": "quantity unknown", "before_visit": "runs out {d}, before the visit",
+        "before_visit": "runs out {d}, before the visit",
         "runs_out_short": "runs out {d}", "cap": "{n} packs needed, the doctor can prescribe {m} at a time",
         "rest": "Everything else lasts past the following visit (around {d}).",
         "bought": "{p} - {n}: {a} + {b} = {c} {f}", "now_ends": "  Now runs out {d}.",
         "counted": "{p} - {n}: estimated {a}, counted {b}.", "frozen": "{p} - {n}: stock frozen at {a} {f}",
-        "no_id": "No medication with id '{i}'. Ids: {l}", "need_units": "{i} has no 'units_per_pack': use --units",
+        "no_id": "No medication with id '{i}'. Ids: {l}",
         "bad": "Problems in the file:", "ok": "File OK: {m} medications, {p} people.",
         "unit": "units",
+        "pharmacy_now": "Pharmacy: NOW (today, {d})", "pharmacy_on": "Pharmacy: by {d} (in {n} days)",
+        "pending": "Already requested, collect at the pharmacy", "asked_on": "asked on {d}",
+        "following": "Following visit: {d}, because this one cannot cover everything: {l}.",
+        "missing": "Still to collect at the pharmacy", "missing_line": "{q}, reminder from {d}",
+        "not_collected": "{p} - {n}: not collected, still to get {q}.",
+        "still_ask": "{p} - {n}: not collected, and no prescription was recorded: it stays on the doctor's list.",
+        "remind_on": "REMIND ON {d} ({iso})", "nothing_to_collect": "Nothing is waiting to be collected.",
+        "bad_collect": "Not understood: '{x}'. Use ID=PACKSxUNITS (dad-ramipril=1x28) or ID=0.",
+        "twice": "'{i}' appears more than once.", "size": "  This box holds {a}, the usual one {b}.",
+        "f_title": "Confirm what you collected at the pharmacy", "f_packs": "Boxes", "f_each": "{f} per box",
+        "f_total": "Adding {n} {f}", "f_none": "Not collected: I will remind you", "f_part": "- the rest stays to collect",
+        "f_confirm": "Confirm", "f_error": "Check the numbers for {m}", "f_zero": "not collected",
+        "f_message": "Collected at the pharmacy:", "f_less": "Fewer", "f_more": "More",
+        "nothing_due": "NOTHING TO DO", "requested": "{p} - {n}: requested, {q}",
+        "unrequested": "{p} - {n}: request removed.",
+        "none_to_request": "Nothing to ask the doctor for now.",
+        "not_requestable": "{i} is not tracked as a prescription (no prescription needed, or as needed).",
     },
     "it": {
         "days": ["lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato", "domenica"],
@@ -76,20 +103,37 @@ TEXT = {
         "today": "Oggi, {d}", "none": "  Nessuna dose prevista.", "at": "  ore {t}", "past": "  (già passate)",
         "ran_out_flag": "  !! FINITO, va ricomprato", "as_needed_head": "\n  Al bisogno (non conteggiati nelle scorte):",
         "stock_head": "Scorte stimate al {d}, ore {t}", "as_needed": "al bisogno, non stimato",
-        "paused": "sospeso", "packs": "{n} conf.", "until_end": " - terapia fino al {d}, basta",
+        "paused": "sospeso", "pack": "{n} conf.", "packs": "{n} conf.", "until_end": " - terapia fino al {d}, basta",
         "no_future": " - nessuna dose futura", "ran_out": "FINITO da {d}", "runs_out": "finisce {d} (tra {n} gg)",
         "nothing": "Nessun farmaco con scorta da calcolare.",
         "go_now": "Andare dal medico: SUBITO (oggi, {d})", "go_on": "Prossima visita consigliata: {d} (tra {n} gg)",
         "one_visit": "Una sola visita copre circa {n} giorni per tutta la famiglia.",
         "doctor": "Da chiedere al medico", "otc": "Da comprare in farmacia senza ricetta",
-        "qty_unknown": "quantità da definire", "before_visit": "finisce {d}, prima della visita",
+        "before_visit": "finisce {d}, prima della visita",
         "runs_out_short": "finisce {d}", "cap": "servirebbero {n} confezioni, il medico ne può prescrivere {m} per ricetta",
         "rest": "Tutto il resto basta oltre la visita successiva (circa {d}).",
         "bought": "{p} - {n}: {a} + {b} = {c} {f}", "now_ends": "  Ora finisce {d}.",
         "counted": "{p} - {n}: stimate {a}, contate {b}.", "frozen": "{p} - {n}: scorta fissata a {a} {f}",
-        "no_id": "Nessun farmaco con id '{i}'. Id presenti: {l}", "need_units": "{i} non ha 'units_per_pack': usa --units",
+        "no_id": "Nessun farmaco con id '{i}'. Id presenti: {l}",
         "bad": "Problemi nel file:", "ok": "File valido: {m} farmaci, {p} persone.",
         "unit": "unità",
+        "pharmacy_now": "Farmacia: SUBITO (oggi, {d})", "pharmacy_on": "Farmacia: entro {d} (tra {n} gg)",
+        "pending": "Già chiesti al medico, da ritirare in farmacia", "asked_on": "chiesto {d}",
+        "following": "Visita successiva: {d}, perché questa non basta a coprire tutto: {l}.",
+        "missing": "Ancora da ritirare in farmacia", "missing_line": "{q}, promemoria dal {d}",
+        "not_collected": "{p} - {n}: non ritirato, resta da prendere {q}",
+        "still_ask": "{p} - {n}: non ritirato, e la ricetta non risulta chiesta: resta nella lista del medico.",
+        "remind_on": "PROMEMORIA IL {d} ({iso})", "nothing_to_collect": "Nessun farmaco in attesa di ritiro.",
+        "bad_collect": "Non capito: '{x}'. Usa ID=CONFEZIONIxUNITA (papa-ramipril=1x28) oppure ID=0.",
+        "twice": "'{i}' compare più di una volta.", "size": "  Questa scatola ne contiene {a}, quella solita {b}.",
+        "f_title": "Conferma cosa hai ritirato in farmacia", "f_packs": "Scatole", "f_each": "{f} per scatola",
+        "f_total": "Aggiungo {n} {f}", "f_none": "Non ritirato: te lo ricordo io", "f_part": "- il resto rimane da ritirare",
+        "f_confirm": "Conferma", "f_error": "Controlla i numeri di {m}", "f_zero": "non ritirato",
+        "f_message": "Ritirato in farmacia:", "f_less": "Meno", "f_more": "Più",
+        "nothing_due": "NIENTE DA FARE", "requested": "{p} - {n}: segnato come chiesto al medico, {q}",
+        "unrequested": "{p} - {n}: richiesta tolta.",
+        "none_to_request": "Per ora non c'è niente da chiedere al medico.",
+        "not_requestable": "{i} non è seguito come ricetta (senza ricetta, oppure al bisogno).",
     },
 }
 SINGULAR = {
@@ -97,6 +141,10 @@ SINGULAR = {
     "compresse": "compressa", "capsule": "capsula", "flaconcini": "flaconcino", "bustine": "bustina",
     "fiale": "fiala", "cerotti": "cerotto", "supposte": "supposta", "siringhe": "siringa",
 }
+
+MED_FIELDS = {"id", "person", "name", "strength", "form", "units_per_pack", "schedule", "days", "start", "end",
+              "stock", "as_needed", "prescription", "max_packs_per_prescription", "paused", "note", "requested",
+              "last_pack_units", "to_collect"}
 
 L = TEXT["en"]
 
@@ -155,6 +203,8 @@ def load(path):
         sys.exit(f"Data file not found: {path}")
     except json.JSONDecodeError as e:
         sys.exit(f"The data file is not valid JSON: {e}")
+    if not isinstance(data, dict) or not isinstance(data.get("medications", data.get("farmaci")), list):
+        sys.exit(f"Not a family-medications file (no 'medications' list): {path}")
     legacy_italian = "farmaci" in data
     data = to_english(data)
     settings = dict(DEFAULT_SETTINGS)
@@ -162,12 +212,14 @@ def load(path):
         settings["language"] = "it"
     settings.update(data.get("settings", {}))
     data["settings"] = settings
-    data.setdefault("medications", [])
     return data
 
 
 def save(path, data):
-    Path(path).write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    # Write next to the file and swap, so an interrupted save cannot leave half a file.
+    tmp = Path(f"{path}.tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    os.replace(tmp, path)
 
 
 def tz_of(data):
@@ -258,9 +310,39 @@ def runs_out(m, tz, horizon_days=1100):
     return None
 
 
+def fmt_packs(n):
+    return T("pack" if n == 1 else "packs", n=fmt_num(n))
+
+
 def packs(units, m):
     per = float(m.get("units_per_pack") or 0)
-    return T("packs", n=fmt_num(round(units / per, 1))) if per else ""
+    return fmt_packs(round(units / per, 1)) if per else ""
+
+
+def pending(m, data, cur):
+    """Packs already asked for and not collected yet (0 once the request has expired)."""
+    q = m.get("requested")
+    if not q or (cur.date() - parse_date(q["on"])).days > int(data["settings"]["request_valid_days"]):
+        return 0
+    return q["packs"]
+
+
+def pack_size(m):
+    """Units to expect per box: if the last box held fewer than the prescribed one, plan on fewer."""
+    usual = float(m["units_per_pack"])
+    return min(usual, float(m.get("last_pack_units", usual)))
+
+
+def missing(data, cur):
+    """What was marked as not collected (a lapsed prescription goes back to the doctor's list)."""
+    return [m for m in data["medications"] if m.get("to_collect") and not m.get("paused")
+            and (not m.get("prescription", True) or pending(m, data, cur))]
+
+
+def with_packs(m, n, cur, tz):
+    """Copy of the medication as if n more packs were already at home."""
+    units = max(left(m, cur, tz), 0) + n * pack_size(m)
+    return {**m, "stock": {"units": units, "as_of": cur.isoformat()}}
 
 
 def by_person(items, key=lambda x: x):
@@ -296,6 +378,8 @@ def cmd_today(data, args):
         print(L["as_needed_head"])
         for m in as_needed:
             print(f"    {m['person']}: {label(m)}" + (f" - {m['note']}" if m.get("note") else ""))
+    if day == cur.date():
+        print_missing(data, cur)
 
 
 def cmd_stock(data, args):
@@ -325,65 +409,157 @@ def cmd_stock(data, args):
             print(line)
 
 
-def refill_plan(data, cur):
+def due_day(meds, data, cur):
+    """Day to act: when the first medication enters its notice period, never before today."""
+    ends = [e for m in meds if (e := runs_out(m, tz_of(data))) is not None]
+    if not ends:
+        return None
+    return max(cur.date(), (min(ends) - timedelta(days=int(data["settings"]["lead_days"]))).date())
+
+
+def to_get(meds, day, data, cur):
+    """Everything that would run out before the trip after this one, plus notice, with packs needed."""
     tz = tz_of(data)
-    lead = int(data["settings"]["lead_days"])
-    cover = int(data["settings"]["cover_days"])
-    status = [(m, e) for m in data["medications"] if (e := runs_out(m, tz)) is not None]
-    if not status:
-        return None, []
-    # Visit when the first medication enters its notice period (never before today).
-    first = min(e for _, e in status)
-    visit = max(cur.date(), (first - timedelta(days=lead)).date())
-    # Next visit expected 'cover' days later: get everything that would run out before then + notice.
-    horizon = datetime.combine(visit, time(23, 59), tzinfo=tz) + timedelta(days=cover + lead)
+    span = int(data["settings"]["cover_days"]) + int(data["settings"]["lead_days"])
+    horizon = datetime.combine(day, time(23, 59), tzinfo=tz) + timedelta(days=span)
     items = []
-    for m, e in sorted(status, key=lambda x: x[1]):
-        if e > horizon:
+    for m in meds:
+        e = runs_out(m, tz)
+        if e is None or e > horizon:
             continue
         need = used(m, cur, horizon, tz) - max(left(m, cur, tz), 0)
-        per = float(m.get("units_per_pack") or 0)
-        n = max(1, math.ceil(need / per - 1e-9)) if per else None
-        note = ""
+        n = max(1, math.ceil(need / pack_size(m) - 1e-9))
         cap = m.get("max_packs_per_prescription")
-        if n and cap and n > cap:
+        note = ""
+        if cap and n > cap and m.get("prescription", True):
             note, n = T("cap", n=n, m=cap), cap
         items.append({"med": m, "runs_out": e, "packs": n, "note": note})
-    return visit, items
+    return sorted(items, key=lambda i: i["runs_out"])
+
+
+def print_missing(data, cur):
+    items = missing(data, cur)
+    if items:
+        print_group(L["missing"], [{"med": m} for m in items], lambda i: T(
+            "missing_line", q=fmt_packs(i["med"]["to_collect"]["packs"]),
+            d=fmt_date(parse_date(i["med"]["to_collect"]["remind_on"]))))
+
+
+def refill_plan(data, cur):
+    """Doctor and pharmacy are planned apart, so an over-the-counter item never causes a visit."""
+    tz = tz_of(data)
+    waiting = [m for m in data["medications"] if pending(m, data, cur)]
+    # Packs already requested count as if they were at home: no need to ask for them again.
+    rx = [with_packs(m, pending(m, data, cur), cur, tz) if m in waiting else m
+          for m in data["medications"] if m.get("prescription", True)]
+    otc = [m for m in data["medications"] if not m.get("prescription", True)]
+    visit, shop = due_day(rx, data, cur), due_day(otc, data, cur)
+    if visit and shop:
+        shop = min(visit, shop)  # one trip when possible
+    ask = to_get(rx, visit, data, cur) if visit else []
+    buy = to_get(otc, shop, data, cur) if shop else []
+    following, short = None, []
+    if any(i["note"] for i in ask):
+        got = {i["med"]["id"]: i["packs"] for i in ask}
+        after = [with_packs(m, got[m["id"]], cur, tz) if m["id"] in got else m for m in rx]
+        following = max(due_day(after, data, cur), visit + timedelta(days=1))
+        short = [i["med"] for i in ask if i["note"]]
+    return {"visit": visit, "shop": shop, "ask": ask, "buy": buy, "waiting": waiting,
+            "following": following, "short": short}
+
+
+def print_group(title, items, line):
+    print(f"\n{title}:")
+    for person, its in by_person(items, key=lambda i: i["med"]).items():
+        print(f"  {person}")
+        for i in its:
+            print(f"    - {label(i['med'])}: {line(i)}")
+
+
+def print_plan(plan, data, cur):
+    tz, today, cover = tz_of(data), cur.date(), int(data["settings"]["cover_days"])
+    visit, shop = plan["visit"], plan["shop"]
+
+    def when(e, trip):
+        if e is None:
+            return ""
+        if e <= cur:
+            return T("ran_out", d=fmt_date(e.date()))
+        return T("before_visit" if e.date() <= trip else "runs_out_short", d=fmt_date(e.date()))
+
+    def line(trip):
+        return lambda i: (f"{fmt_packs(i['packs'])} ({when(i['runs_out'], trip)})"
+                          + (f" - {i['note']}" if i["note"] else ""))
+
+    def day_line(now_key, on_key, day):
+        return T(now_key, d=fmt_date(day)) if day <= today else T(on_key, d=fmt_date(day), n=(day - today).days)
+
+    if visit:
+        print(day_line("go_now", "go_on", visit))
+        if not plan["following"]:
+            print(T("one_visit", n=cover))
+    if plan["buy"] and shop != visit:
+        print(day_line("pharmacy_now", "pharmacy_on", shop))
+    if plan["waiting"]:
+        def waiting_line(i):
+            m = i["med"]
+            bits = [T("asked_on", d=fmt_date(parse_date(m["requested"]["on"]))), when(runs_out(m, tz), today)]
+            return f"{fmt_packs(m['requested']['packs'])} ({', '.join(b for b in bits if b)})"
+        print_group(L["pending"], [{"med": m} for m in plan["waiting"]], waiting_line)
+    if plan["ask"]:
+        print_group(L["doctor"], plan["ask"], line(visit))
+    if plan["buy"]:
+        print_group(L["otc"], plan["buy"], line(shop))
+    if plan["following"]:
+        print("\n" + T("following", d=fmt_date(plan["following"]),
+                       l=", ".join(f"{label(m)} ({m['person']})" for m in plan["short"])))
+    elif visit:
+        print("\n" + T("rest", d=fmt_date(visit + timedelta(days=cover))))
 
 
 def cmd_refill(data, args):
     cur = now(data, args)
-    visit, items = refill_plan(data, cur)
-    if visit is None:
+    plan = refill_plan(data, cur)
+    if not (plan["visit"] or plan["shop"] or plan["waiting"]):
         print(L["nothing"])
         return
-    today = cur.date()
-    cover = int(data["settings"]["cover_days"])
-    if visit <= today:
-        print(T("go_now", d=fmt_date(today)))
+    print_plan(plan, data, cur)
+
+
+def cmd_remind(data, args):
+    """For the scheduled check: speak only if something falls due before the next check."""
+    cur = now(data, args)
+    plan = refill_plan(data, cur)
+    limit = cur.date() + timedelta(days=args.days)
+    otc_missing = [m for m in missing(data, cur) if not m.get("prescription", True)]
+    if plan["waiting"] or otc_missing or any(d and d < limit for d in (plan["visit"], plan["shop"])):
+        print_plan(plan, data, cur)
+        print_missing(data, cur)
     else:
-        print(T("go_on", d=fmt_date(visit), n=(visit - today).days))
-    print(T("one_visit", n=cover))
-    groups = ((L["doctor"], [i for i in items if i["med"].get("prescription", True)]),
-              (L["otc"], [i for i in items if not i["med"].get("prescription", True)]))
-    for title, group in groups:
-        if not group:
-            continue
-        print(f"\n{title}:")
-        for person, its in by_person(group, key=lambda i: i["med"]).items():
-            print(f"  {person}")
-            for i in its:
-                e = i["runs_out"]
-                qty = T("packs", n=i["packs"]) if i["packs"] else L["qty_unknown"]
-                if e <= cur:
-                    when = T("ran_out", d=fmt_date(e.date()))
-                elif e.date() <= visit:
-                    when = T("before_visit", d=fmt_date(e.date()))
-                else:
-                    when = T("runs_out_short", d=fmt_date(e.date()))
-                print(f"    - {label(i['med'])}: {qty} ({when})" + (f" - {i['note']}" if i["note"] else ""))
-    print("\n" + T("rest", d=fmt_date(visit + timedelta(days=cover))))
+        print(L["nothing_due"])
+
+
+def cmd_request(data, args):
+    cur = now(data, args)
+    if args.id == "all":
+        wanted = [(find(data, i["med"]["id"]), i["packs"] + pending(i["med"], data, cur))
+                  for i in refill_plan(data, cur)["ask"]]
+        if not wanted:
+            sys.exit(L["none_to_request"])
+    else:
+        m = find(data, args.id)
+        if m.get("as_needed") or not m.get("prescription", True):
+            sys.exit(T("not_requestable", i=m["id"]))
+        wanted = [(m, args.packs)]
+    for m, n in wanted:
+        if n:
+            m["requested"] = {"packs": n, "on": cur.date().isoformat()}
+            print(T("requested", p=m["person"], n=label(m), q=fmt_packs(n)))
+        else:
+            m.pop("requested", None)
+            m.pop("to_collect", None)
+            print(T("unrequested", p=m["person"], n=label(m)))
+    save(args.file, data)
 
 
 def set_stock(m, units, cur):
@@ -396,23 +572,111 @@ def report_runout(m, tz):
         print(T("now_ends", d=fmt_date(e.date())))
 
 
-def cmd_buy(data, args):
+def to_confirm(data, cur, ids=()):
+    """(medication, packs expected) to put in the collection form."""
+    plan = refill_plan(data, cur)
+    planned = {i["med"]["id"]: i["packs"] for i in plan["ask"] + plan["buy"]}
+
+    def packs_for(m):
+        return pending(m, data, cur) or (m.get("to_collect") or {}).get("packs") or planned.get(m["id"], 1)
+
+    if ids:
+        return [(m, packs_for(m)) for m in (find(data, i) for i in dict.fromkeys(ids))]
+    soon = cur.date() + timedelta(days=int(data["settings"]["lead_days"]))
+    due = {m["id"] for m in plan["waiting"] + missing(data, cur)}
+    if plan["shop"] and plan["shop"] <= soon:
+        due |= {i["med"]["id"] for i in plan["buy"]}
+    if not plan["waiting"] and plan["visit"] and plan["visit"] <= soon:
+        due |= {i["med"]["id"] for i in plan["ask"]}  # collected without telling us about the request
+    return [(m, packs_for(m)) for m in data["medications"] if m["id"] in due]
+
+
+def cmd_form(data, args):
+    items = to_confirm(data, now(data, args), args.ids)
+    if not items:
+        sys.exit(L["nothing_to_collect"])
+    payload = {
+        "text": {**{k[2:]: v for k, v in L.items() if k.startswith("f_")}, "decimal": "," if L is TEXT["it"] else "."},
+        "items": [{"id": m["id"], "person": m["person"], "label": label(m), "form": form(m), "packs": n,
+                   "units": m.get("last_pack_units") or m.get("units_per_pack") or 1,
+                   "need": n * float(m.get("units_per_pack") or 0)} for m, n in items]}
+    # Names come from the family: keep them from closing the script tag.
+    blob = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
+    page = (Path(__file__).resolve().parent.parent / "assets" / "collect-form.html").read_text(encoding="utf-8")
+    print(page.replace("__TITLE__", L["f_title"]).replace("__DATA__", blob))
+
+
+def parse_boxes(text):
+    """'1x28' -> [(1, 28)]; '1x28+1x30' -> [(1, 28), (1, 30)]; '0' -> []."""
+    if text == "0":
+        return []
+    boxes = []
+    for part in text.split("+"):
+        hit = re.fullmatch(r"(\d+)x(\d+(?:[.,]\d+)?)", part)
+        if not hit or not int(hit[1]) or not float(hit[2].replace(",", ".")):
+            raise ValueError(text)
+        boxes.append((int(hit[1]), float(hit[2].replace(",", "."))))
+    return boxes
+
+
+def reminder_day(m, cur, tz):
+    """In two days, or the day before the last dose is gone if that is sooner; never before tomorrow."""
+    e = runs_out(m, tz)
+    day = cur.date() + timedelta(days=2)
+    if e:
+        day = min(day, e.date() - timedelta(days=1))
+    return max(day, cur.date() + timedelta(days=1))
+
+
+def cmd_collect(data, args):
     tz = tz_of(data)
     cur = now(data, args)
-    m = find(data, args.id)
-    per = float(m.get("units_per_pack") or 0)
-    if args.units is not None:
-        added = args.units
-    elif per:
-        added = args.packs * per
-    else:
-        sys.exit(T("need_units", i=m["id"]))
-    before = max(left(m, cur, tz), 0)
-    set_stock(m, before + added, cur)
+    todo = []
+    for text in args.items:  # read everything first: one mistake must not leave half a purchase saved
+        mid, _, amount = text.partition("=")
+        try:
+            boxes = parse_boxes(amount)
+        except ValueError:
+            sys.exit(T("bad_collect", x=text))
+        todo.append((find(data, mid), boxes))
+        if sum(m["id"] == mid for m, _ in todo) > 1:
+            sys.exit(T("twice", i=mid))
+    expected = {m["id"]: n for m, n in to_confirm(data, cur, [m["id"] for m, _ in todo])}
+    reminders = []
+    for m, boxes in todo:
+        got, added = sum(n for n, _ in boxes), sum(n * u for n, u in boxes)
+        asked = pending(m, data, cur) or (m.get("to_collect") or {}).get("packs") or 0
+        rx = m.get("prescription", True) and not m.get("as_needed")
+        usual = float(m.get("units_per_pack") or 0)
+        if boxes:
+            if not m.get("as_needed"):
+                before = max(left(m, cur, tz), 0)
+                set_stock(m, before + added, cur)
+                print(T("bought", p=m["person"], n=label(m), a=fmt_num(round(before, 1)), b=fmt_num(added),
+                        c=fmt_num(round(before + added, 1)), f=form(m)))
+                report_runout(m, tz)
+            m["last_pack_units"] = min(u for _, u in boxes)
+            if usual and m["last_pack_units"] != usual:
+                print(T("size", a=fmt_num(m["last_pack_units"]), b=fmt_num(usual)))
+            # Fewer but bigger boxes can still be the whole prescription.
+            still = 0 if added + 1e-9 >= asked * usual else max(asked - got, 0)
+        else:
+            still = asked or (0 if rx else expected[m["id"]])
+        if still:
+            if m.get("requested"):
+                m["requested"]["packs"] = still
+            day = reminder_day(m, cur, tz)
+            m["to_collect"] = {"packs": still, "remind_on": day.isoformat()}
+            reminders.append(day)
+            print(T("not_collected", p=m["person"], n=label(m), q=fmt_packs(still)))
+        elif boxes:
+            m.pop("requested", None)
+            m.pop("to_collect", None)
+        else:
+            print(T("still_ask", p=m["person"], n=label(m)))
     save(args.file, data)
-    print(T("bought", p=m["person"], n=m["name"], a=fmt_num(round(before, 1)), b=fmt_num(added),
-            c=fmt_num(round(before + added, 1)), f=form(m)))
-    report_runout(m, tz)
+    if reminders:
+        print("\n" + T("remind_on", d=fmt_date(min(reminders)), iso=min(reminders).isoformat()))
 
 
 def cmd_count(data, args):
@@ -440,39 +704,97 @@ def cmd_freeze(data, args):
     save(args.file, data)
 
 
-def cmd_check(data, args):
-    errors, ids = [], set()
-    for i, m in enumerate(data["medications"]):
-        where = m.get("id", f"medication #{i + 1}")
-        for field in ("id", "person", "name"):
-            if not m.get(field):
-                errors.append(f"{where}: missing '{field}'")
-        if m.get("id") in ids:
-            errors.append(f"{where}: duplicate id")
-        ids.add(m.get("id"))
-        if not m.get("as_needed"):
-            if not m.get("schedule"):
-                errors.append(f"{where}: missing 'schedule' (or mark it 'as_needed')")
-            if "stock" not in m:
-                errors.append(f"{where}: missing starting 'stock'")
-            if not m.get("units_per_pack"):
-                errors.append(f"{where}: missing 'units_per_pack'")
+def is_number(x, above=None, least=None, whole=False):
+    if isinstance(x, bool) or not isinstance(x, (int, float)) or not math.isfinite(x):
+        return False
+    return (above is None or x > above) and (least is None or x >= least) and (not whole or x == int(x))
+
+
+def med_problems(m, tz):
+    """Everything wrong with one medication, as short messages."""
+    out = [f"missing '{k}'" for k in ("id", "person", "name") if not m.get(k)]
+    out += [f"unknown field '{k}'" for k in m if k not in MED_FIELDS]
+    if not m.get("as_needed"):
+        out += [f"missing '{k}'" for k in ("schedule", "stock", "units_per_pack") if k not in m]
+        if m.get("schedule") == []:
+            out.append("empty 'schedule' (or mark it 'as_needed')")
+    if "units_per_pack" in m and not is_number(m["units_per_pack"], above=0):
+        out.append("'units_per_pack' must be more than 0")
+    cap = m.get("max_packs_per_prescription")
+    if cap is not None and not is_number(cap, least=1, whole=True):
+        out.append("'max_packs_per_prescription' must be a whole number, 1 or more")
+
+    def attempt(what, fn):
         try:
-            for d in range(7):
-                active_on(m, date.today() + timedelta(days=d))
-            for s in m.get("schedule", []):
-                hh, mm = map(int, s["time"].split(":"))
-                float(s["amount"])
-            if "stock" in m:
-                parse_moment(m["stock"]["as_of"], tz_of(data))
-        except Exception as e:  # noqa: BLE001
-            errors.append(f"{where}: {e!r}")
-    if errors:
-        print(L["bad"])
-        for e in errors:
-            print(f"  - {e}")
-        sys.exit(1)
+            if fn() is False:
+                out.append(f"bad {what}")
+        except Exception:  # noqa: BLE001 - any failure here means the value is unusable
+            out.append(f"bad {what}")
+
+    for s in m.get("schedule", []):
+        attempt(f"time in 'schedule': {s}", lambda: bool(time(*map(int, s["time"].split(":")))))
+        attempt(f"amount in 'schedule' (must be more than 0): {s}", lambda: is_number(s["amount"], above=0))
+    days = m.get("days", "all")
+    if isinstance(days, dict):
+        attempt(f"'days': {days}", lambda: is_number(days["every"], least=1, whole=True))
+    elif isinstance(days, list):
+        attempt(f"'days': {days}", lambda: bool(days))
+    attempt(f"'days' ({days}), 'start' or 'end'", lambda: active_on({**m, "paused": False}, date.today()) in (True, False))
+    attempt("dates: 'end' is before 'start'", lambda: not (m.get("start") and m.get("end"))
+            or parse_date(m["start"]) <= parse_date(m["end"]))
+    if "stock" in m:
+        attempt(f"'stock' (units 0 or more, and a date): {m['stock']}",
+                lambda: is_number(m["stock"]["units"], least=0) and bool(parse_moment(m["stock"]["as_of"], tz)))
+    if "last_pack_units" in m and not is_number(m["last_pack_units"], above=0):
+        out.append("'last_pack_units' must be more than 0")
+    if "to_collect" in m:
+        attempt(f"'to_collect': {m['to_collect']}", lambda: is_number(m["to_collect"]["packs"], least=1, whole=True)
+                and bool(parse_date(m["to_collect"]["remind_on"])))
+    if "requested" in m:
+        attempt(f"'requested': {m['requested']}", lambda: is_number(m["requested"]["packs"], least=1, whole=True)
+                and bool(parse_date(m["requested"]["on"])))
+    return out
+
+
+def problems(data):
+    settings, out = data["settings"], []
+    out += [f"settings: unknown field '{k}'" for k in settings if k not in DEFAULT_SETTINGS]
+    for k, least in (("lead_days", 0), ("cover_days", 1), ("request_valid_days", 1)):
+        if not is_number(settings[k], least=least, whole=True):
+            out.append(f"settings: '{k}' must be a whole number, {least} or more")
+    try:
+        tz = tz_of(data)
+    except Exception:  # noqa: BLE001
+        return out + [f"settings: unknown timezone '{settings['timezone']}'"]
+    ids = set()
+    for i, m in enumerate(data["medications"]):
+        if not isinstance(m, dict):
+            out.append(f"medication #{i + 1}: not an object")
+            continue
+        where = m.get("id") or f"medication #{i + 1}"
+        out += [f"{where}: {x}" for x in med_problems(m, tz)]
+        if m.get("id") in ids:
+            out.append(f"{where}: duplicate id")
+        ids.add(m.get("id"))
+    return out
+
+
+def cmd_check(data, args):
     print(T("ok", m=len(data["medications"]), p=len({m["person"] for m in data["medications"]})))
+
+
+def not_negative(text):
+    x = float(text)
+    if not is_number(x, least=0):
+        raise ValueError
+    return x
+
+
+def whole_packs(text):
+    n = int(text)
+    if n < 0:
+        raise ValueError
+    return n
 
 
 def main():
@@ -485,15 +807,24 @@ def main():
     s = sub.add_parser("today"); s.add_argument("--date")
     sub.add_parser("stock")
     sub.add_parser("refill")
-    s = sub.add_parser("buy"); s.add_argument("id"); s.add_argument("packs", type=float, nargs="?", default=1)
-    s.add_argument("--units", type=float)
-    s = sub.add_parser("count"); s.add_argument("id"); s.add_argument("units", type=float)
+    s = sub.add_parser("remind"); s.add_argument("--days", type=whole_packs, default=7)
+    s = sub.add_parser("request"); s.add_argument("id", help="medication id, or 'all'")
+    s.add_argument("packs", type=whole_packs, nargs="?", default=1)
+    s = sub.add_parser("form"); s.add_argument("ids", nargs="*", metavar="ID")
+    s = sub.add_parser("collect"); s.add_argument("items", nargs="+", metavar="ID=PACKSxUNITS")
+    s = sub.add_parser("count"); s.add_argument("id"); s.add_argument("units", type=not_negative)
     s = sub.add_parser("freeze"); s.add_argument("id", help="medication id, or 'all'")
     sub.add_parser("check")
     args = p.parse_args()
     data = load(args.file)
     L = TEXT.get(args.lang or data["settings"].get("language", "en"), TEXT["en"])
-    {"today": cmd_today, "stock": cmd_stock, "refill": cmd_refill, "buy": cmd_buy,
+    if found := problems(data):
+        print(L["bad"])
+        for x in found:
+            print(f"  - {x}")
+        sys.exit(1)
+    {"today": cmd_today, "stock": cmd_stock, "refill": cmd_refill, "remind": cmd_remind,
+     "request": cmd_request, "form": cmd_form, "collect": cmd_collect,
      "count": cmd_count, "freeze": cmd_freeze, "check": cmd_check}[args.command](data, args)
 
 

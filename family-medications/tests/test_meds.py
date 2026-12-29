@@ -1,0 +1,338 @@
+"""Run from the skill folder: python3 -m unittest discover -s tests"""
+import importlib.util
+import json
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+from datetime import date, timedelta
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SCRIPT = ROOT / "scripts" / "meds.py"
+NOW = "2026-12-14T10:00"  # a Monday
+
+
+def med(mid, units, person="Dad", **kw):
+    m = {"id": mid, "person": person, "name": mid.capitalize(), "form": "tablets", "units_per_pack": 30,
+         "schedule": [{"time": "08:00", "amount": 1}], "days": "all",
+         "stock": {"units": units, "as_of": "2026-12-14"}}
+    m.update(kw)
+    return m
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.path = Path(self.tmp.name) / "data.json"
+
+    def write(self, *meds, **settings):
+        self.path.write_text(json.dumps({"settings": settings, "medications": list(meds)}), encoding="utf-8")
+
+    def read(self, mid):
+        return next(m for m in json.loads(self.path.read_text(encoding="utf-8"))["medications"] if m["id"] == mid)
+
+    def run_cmd(self, *args, now=NOW, lang="en", ok=True):
+        r = subprocess.run([sys.executable, "-B", str(SCRIPT), "--file", str(self.path), "--lang", lang,
+                            "--now", now, *map(str, args)], capture_output=True, text=True, encoding="utf-8")
+        out = r.stdout + r.stderr
+        self.assertNotIn("Traceback", out)
+        self.assertEqual(r.returncode == 0, ok, out)
+        return out
+
+
+class Basics(Base):
+    def test_stock_goes_down_by_itself(self):
+        self.write(med("ramipril", 20))
+        self.assertIn("10 tablets", self.run_cmd("stock", now="2026-12-23T10:00"))
+
+    def test_collect_and_count(self):
+        self.write(med("ramipril", 20))
+        self.run_cmd("collect", "ramipril=2x30")
+        self.assertEqual(self.read("ramipril")["stock"], {"units": 79, "as_of": NOW})
+        self.run_cmd("count", "ramipril", 12)
+        self.assertEqual(self.read("ramipril")["stock"]["units"], 12)
+
+    def test_freeze_keeps_past_use(self):
+        self.write(med("ramipril", 20))
+        self.run_cmd("freeze", "ramipril", now="2026-12-18T10:00")
+        self.assertEqual(self.read("ramipril")["stock"]["units"], 15)
+
+    def test_example_and_italian_file(self):
+        self.path.write_bytes((ROOT / "references" / "example-family-medications.json").read_bytes())
+        self.run_cmd("check")
+        self.path.write_text(json.dumps({"farmaci": [{
+            "id": "x", "persona": "Nonna", "nome": "Lasix", "unita_per_confezione": 30,
+            "orari": [{"ora": "08:00", "quantita": 0.5}], "giorni": ["lun", "mer", "ven"],
+            "scorta": {"unita": 4, "al": "2026-12-14"}}]}), encoding="utf-8")
+        self.assertIn("Nonna: Lasix - 0,5", self.run_cmd("today", lang="it"))
+        self.run_cmd("collect", "x=1x30")
+        self.assertIn("Nonna: Lasix", self.run_cmd("today"))
+
+
+class Refill(Base):
+    def test_batches_into_one_visit(self):
+        self.write(med("a", 9), med("b", 25), med("c", 300))
+        out = self.run_cmd("refill")
+        self.assertIn("Next suggested visit: Wednesday 16 Dec", out)
+        self.assertIn("- A: 2 packs", out)
+        self.assertIn("- B: 1 pack (", out)
+        self.assertNotIn("- C:", out)
+
+    def test_otc_alone_never_sends_to_doctor(self):
+        self.write(med("vitamin", 2, prescription=False), med("ramipril", 300))
+        out = self.run_cmd("refill")
+        self.assertNotIn("See the doctor: NOW", out)
+        self.assertIn("Pharmacy: NOW", out)
+        self.assertIn("- Vitamin: 2 packs", out)
+
+    def test_otc_joins_the_doctor_trip(self):
+        self.write(med("vitamin", 25, prescription=False), med("ramipril", 9))
+        out = self.run_cmd("refill")
+        self.assertIn("Next suggested visit: Wednesday 16 Dec", out)
+        self.assertIn("- Vitamin: 1 pack (", out)
+        self.assertNotIn("Pharmacy: NOW", out)
+
+    def test_cap_gives_the_real_next_visit(self):
+        self.write(med("metformin", 5, units_per_pack=14, max_packs_per_prescription=1))
+        out = self.run_cmd("refill")
+        # 4 left after today's dose + 14 = 18 doses from 15 Dec: runs out 2 Jan, 7 days' notice
+        self.assertIn("Following visit: Saturday 26 Dec", out)
+        self.assertIn("Metformin", out.split("Following visit")[1])
+        self.assertNotIn("One visit covers", out)
+
+    def test_visits_are_about_monthly(self):
+        self.write(med("a", 9), med("b", 25), med("c", 45, units_per_pack=28))
+        visits, day = 0, date(2026, 12, 14)
+        for i in range(180):
+            now = f"{day + timedelta(days=i)}T10:00"
+            if "See the doctor: NOW" in self.run_cmd("refill", now=now):
+                visits += 1
+                self.run_cmd("request", "all", now=now)
+                self.run_cmd("collect", *[f"{m['id']}={m['requested']['packs']}x{m['units_per_pack']}"
+                                          for m in json.loads(self.path.read_text())["medications"]
+                                          if m.get("requested")], now=now)
+            self.assertNotIn("RAN OUT", self.run_cmd("stock", now=now))
+        self.assertLessEqual(visits, 6)
+
+
+class Requested(Base):
+    def test_requested_stops_asking_for_the_doctor(self):
+        self.write(med("a", 3), med("b", 20))
+        self.assertIn("See the doctor: NOW", self.run_cmd("refill"))
+        self.run_cmd("request", "all")
+        self.assertEqual(self.read("a")["requested"], {"packs": 2, "on": "2026-12-14"})
+        out = self.run_cmd("refill")
+        self.assertNotIn("See the doctor: NOW", out)
+        self.assertIn("Already requested, collect at the pharmacy", out)
+        self.assertIn("- A: 2 packs", out)
+
+    def test_old_request_expires(self):
+        self.write(med("a", 40))
+        self.run_cmd("request", "a", 1)
+        out = self.run_cmd("refill", now="2027-01-20T10:00")
+        self.assertIn("See the doctor: NOW", out)
+        self.assertNotIn("Already requested", out)
+
+    def test_ran_out_stays_visible_when_requested(self):
+        self.write(med("a", 1))
+        self.run_cmd("request", "a", 1)
+        self.assertIn("RAN OUT", self.run_cmd("refill", now="2026-12-16T10:00"))
+
+    def test_undo(self):
+        self.write(med("a", 3))
+        self.run_cmd("request", "a", 1)
+        self.run_cmd("request", "a", 0)
+        self.assertNotIn("requested", self.read("a"))
+
+    def test_otc_and_as_needed_cannot_be_requested(self):
+        self.write(med("v", 3, prescription=False), {"id": "t", "person": "Dad", "name": "T", "as_needed": True})
+        self.run_cmd("request", "v", ok=False)
+        self.run_cmd("request", "t", ok=False)
+
+
+class Collect(Base):
+    def test_generic_with_another_box_size(self):
+        self.write(med("a", 3))
+        self.run_cmd("request", "a", 1)
+        out = self.run_cmd("collect", "a=1x20")
+        self.assertIn("2 + 20 = 22", out)
+        self.assertIn("This box holds 20, the usual one 30", out)
+        m = self.read("a")
+        self.assertEqual((m["last_pack_units"], m["units_per_pack"]), (20, 30))
+        self.assertNotIn("requested", m)
+        # From now on enough boxes are asked for, even if they are the small ones.
+        self.assertIn("- A: 2 packs", self.run_cmd("refill"))
+
+    def test_zero_keeps_the_request_and_gives_a_reminder_day(self):
+        self.write(med("a", 6), med("b", 6))
+        self.run_cmd("request", "all")
+        out = self.run_cmd("collect", "a=2x30", "b=0")
+        self.assertIn("B: not collected", out)
+        self.assertIn("REMIND ON Wednesday 16 Dec (2026-12-16)", out)
+        self.assertNotIn("requested", self.read("a"))
+        self.assertEqual(self.read("b")["stock"]["units"], 6)
+        self.assertEqual(self.read("b")["to_collect"], {"packs": 2, "remind_on": "2026-12-16"})
+        for cmd in ("today", "remind"):
+            self.assertIn("Still to collect", self.run_cmd(cmd, now="2026-12-16T09:00"))
+        self.run_cmd("collect", "b=2x30", now="2026-12-16T10:00")
+        self.assertEqual(self.run_cmd("remind", now="2026-12-16T11:00").strip(), "NOTHING TO DO")
+        self.assertNotIn("Still to collect", self.run_cmd("today", now="2026-12-16T11:00"))
+
+    def test_reminder_is_tomorrow_when_nearly_out(self):
+        self.write(med("a", 1))
+        self.run_cmd("request", "a", 1)
+        self.assertIn("(2026-12-15)", self.run_cmd("collect", "a=0"))
+
+    def test_partial_collection(self):
+        self.write(med("a", 3))
+        self.run_cmd("request", "a", 3)
+        self.run_cmd("collect", "a=1x30")
+        self.assertEqual(self.read("a")["requested"]["packs"], 2)
+        self.assertEqual(self.read("a")["to_collect"]["packs"], 2)
+
+    def test_fewer_bigger_boxes_close_the_request(self):
+        self.write(med("a", 3))
+        self.run_cmd("request", "a", 2)
+        self.assertNotIn("REMIND", self.run_cmd("collect", "a=1x60"))
+        self.assertNotIn("requested", self.read("a"))
+
+    def test_mixed_boxes(self):
+        self.write(med("a", 3))
+        self.run_cmd("collect", "a=1x28+1x20")
+        self.assertEqual(self.read("a")["stock"]["units"], 50)
+
+    def test_zero_for_over_the_counter(self):
+        self.write(med("v", 3, prescription=False))
+        self.run_cmd("collect", "v=0")
+        self.assertIn("Still to collect", self.run_cmd("remind"))
+        self.run_cmd("collect", "v=2x30")
+        self.assertIn("NOTHING", self.run_cmd("remind"))
+
+    def test_zero_without_a_request_stays_with_the_doctor(self):
+        self.write(med("a", 3))
+        self.assertIn("doctor's list", self.run_cmd("collect", "a=0"))
+        self.assertIn("See the doctor: NOW", self.run_cmd("refill"))
+
+    def test_lapsed_prescription_goes_back_to_the_doctor(self):
+        self.write(med("a", 40))
+        self.run_cmd("request", "a", 1)
+        self.run_cmd("collect", "a=0")
+        self.assertNotIn("Still to collect", self.run_cmd("today", now="2027-01-20T10:00"))
+
+    def form_data(self, *args, **kw):
+        return json.loads(re.search(r"var D=(.*),T=D\.text", self.run_cmd("form", *args, **kw))[1])
+
+    def test_form_lists_only_what_is_waiting(self):
+        self.write(med("a", 3), med("b", 300), med("v", 3, prescription=False), med("w", 300, prescription=False))
+        self.run_cmd("request", "a", 2)
+        self.assertEqual([(i["id"], i["packs"], i["units"]) for i in self.form_data()["items"]],
+                         [("a", 2, 30), ("v", 2, 30)])
+        self.assertEqual([i["id"] for i in self.form_data("b")["items"]], ["b"])
+
+    def test_form_suggests_the_last_box_and_never_changes_the_file(self):
+        self.write(med("a", 3, last_pack_units=20))
+        before = self.path.read_bytes()
+        self.assertEqual(self.form_data()["items"][0]["units"], 20)
+        self.assertEqual(self.path.read_bytes(), before)
+        self.write(med("a", 300))
+        self.run_cmd("form", ok=False)
+
+    def test_form_is_safe_with_odd_names(self):
+        self.write(med("a", 3, name="</script><b>x"))
+        self.assertEqual(self.run_cmd("form", lang="it").count("</script>"), 1)
+        self.assertEqual(self.form_data()["items"][0]["label"], "</script><b>x")
+
+
+@unittest.skipUnless(importlib.util.find_spec("playwright"), "needs playwright")
+class FormInBrowser(Base):
+    def test_fill_and_send(self):
+        from playwright.sync_api import sync_playwright
+        self.write(med("a", 3), med("b", 3), med("c", 3, prescription=False))
+        self.run_cmd("request", "all")
+        html = self.run_cmd("form", lang="it")
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            page = browser.new_page(viewport={"width": 360, "height": 800})
+            page.set_content("<script>window.sent=[];window.sendPrompt=t=>sent.push(t)</script>" + html)
+            self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 360)
+            page.fill("#fm-u0", "")
+            page.click("#fm-ok")
+            self.assertEqual(page.evaluate("sent.length"), 0)
+            self.assertIn("Controlla i numeri di A", page.inner_text("#fm-err"))
+            page.fill("#fm-u0", "20")
+            page.fill("#fm-p1", "1")
+            page.click("[aria-label='Meno Scatole B']")
+            self.assertIn("te lo ricordo io", page.inner_text("#fm"))
+            page.click("#fm-ok")
+            sent = page.evaluate("sent[0]")
+            browser.close()
+        items = re.findall(r"\[(\S+=\S+)\]", sent)
+        self.assertEqual(items, ["a=2x20", "b=0", "c=2x30"])
+        self.run_cmd("collect", *items)
+        self.assertEqual(self.read("a")["stock"]["units"], 42)
+
+
+class Remind(Base):
+    def test_silent_when_nothing_is_due(self):
+        self.write(med("a", 60))
+        self.assertEqual(self.run_cmd("remind").strip(), "NOTHING TO DO")
+        self.assertEqual(self.run_cmd("remind", lang="it").strip(), "NIENTE DA FARE")
+
+    def test_speaks_before_the_next_weekly_check(self):
+        self.write(med("a", 20))  # visit on 27 Dec
+        self.assertIn("NOTHING", self.run_cmd("remind", now="2026-12-20T09:00"))
+        self.assertIn("Next suggested visit", self.run_cmd("remind", now="2026-12-21T09:00"))
+
+    def test_speaks_for_pharmacy_and_uncollected(self):
+        self.write(med("v", 3, prescription=False))
+        self.assertIn("Pharmacy: NOW", self.run_cmd("remind"))
+        self.write(med("a", 3))
+        self.run_cmd("request", "a", 9)
+        self.assertIn("Already requested", self.run_cmd("remind"))
+
+
+class Validation(Base):
+    def test_full_weekday_names_work(self):
+        self.write(med("lasix", 20, days=["lunedì", "Wednesday"]))
+        self.assertIn("Lasix", self.run_cmd("today"))
+
+    def test_bad_data_is_refused_by_every_command(self):
+        bad = {
+            "weekday": med("a", 9, days=["xyz"]), "no days": med("a", 9, days=[]),
+            "amount": med("a", 9, schedule=[{"time": "08:00", "amount": -1}]),
+            "zero": med("a", 9, schedule=[{"time": "08:00", "amount": 0}]),
+            "time": med("a", 9, schedule=[{"time": "25:00", "amount": 1}]),
+            "stock": med("a", -5), "pack": med("a", 9, units_per_pack=0),
+            "every": med("a", 9, days={"every": 0}, start="2026-12-01"),
+            "every without start": med("a", 9, days={"every": 2}),
+            "end before start": med("a", 9, start="2026-12-10", end="2026-12-01"),
+            "typo": med("a", 9, prescripton=False),
+            "cap": med("a", 9, max_packs_per_prescription=0),
+            "nan": med("a", float("nan")),
+        }
+        for name, m in bad.items():
+            for cmd in ("check", "today", "stock", "refill", "remind"):
+                with self.subTest(name, cmd=cmd):
+                    self.write(m)
+                    self.assertIn("Problems in the file", self.run_cmd(cmd, ok=False))
+
+    def test_unknown_file_is_not_read_as_empty(self):
+        self.path.write_text('{"medicine": []}', encoding="utf-8")
+        self.run_cmd("today", ok=False)
+
+    def test_bad_arguments_leave_the_file_alone(self):
+        self.write(med("a", 9))
+        before = self.path.read_bytes()
+        for args in (("count", "a", "--", "-1"), ("collect", "a"), ("collect", "a=nan"), ("collect", "a=0x28"),
+                     ("collect", "a=1x0"), ("collect", "a=-1x28"), ("collect", "a=1x28", "a=0"), ("collect", "a=1x28", "zz=1x28"),
+                     ("request", "a", 1.5)):
+            with self.subTest(args):
+                self.run_cmd(*args, ok=False)
+                self.assertEqual(self.path.read_bytes(), before)
+
+
+if __name__ == "__main__":
+    unittest.main()

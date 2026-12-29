@@ -11,6 +11,7 @@ language: write them the way the family says them.
 | `timezone` | `Europe/Rome` | timezone used for "now" |
 | `lead_days` | 7 | days before running out by which the prescription must be in hand (doctor + pharmacy) |
 | `cover_days` | 30 | each visit should make everything last at least this long; higher = fewer visits |
+| `request_valid_days` | 30 | after this many days an uncollected request no longer counts |
 | `language` | `en` | default output language of the script (`en` or `it`); `--lang` overrides it |
 
 ## one medication
@@ -22,7 +23,7 @@ language: write them the way the family says them.
 | `name` | yes | `"Ramipril"` | name on the box |
 | `strength` | no | `"5 mg"` | as written on the box |
 | `form` | no | `"tablets"` / `"compresse"` | plural: tablets, capsules, sachets, vials, drops… |
-| `units_per_pack` | yes* | `28` | units in one box. *Not needed for `as_needed` |
+| `units_per_pack` | yes* | `28` | units in one box as prescribed. *Not needed for `as_needed` |
 | `schedule` | yes* | `[{"time": "08:00", "amount": 1, "note": "with breakfast"}]` | `amount` can be 0.5 |
 | `days` | no | `"all"` | or `["mon","wed","fri"]` (Italian `lun`…`dom` also accepted) or `{"every": 14}` (counted from `start`) |
 | `start` / `end` | no | `"2026-12-01"` | cycles, antibiotics, etc. |
@@ -30,8 +31,14 @@ language: write them the way the family says them.
 | `as_needed` | no | `true` | no schedule, never subtracted |
 | `prescription` | no | `false` | goes in the "pharmacy, no prescription" list instead of the doctor's |
 | `max_packs_per_prescription` | no | `2` | if the doctor cannot prescribe more at once |
+| `requested` | no | `{"packs": 2, "on": "2026-12-14"}` | asked for but not collected; written by `request`, cleared by `collect` |
+| `last_pack_units` | no | `20` | units in the last box collected, if any; written by `collect`. It fills in the form next time, and if smaller than `units_per_pack` it is used to work out how many boxes to ask for |
+| `to_collect` | no | `{"packs": 1, "remind_on": "2026-12-16"}` | not collected yet; written by `collect` (`ID=0` or fewer boxes than expected), cleared when it is |
 | `paused` | no | `true` | therapy stopped but kept on the list |
 | `note` | no | `"for pain"` | shown for as-needed medications |
+
+Any other field name, and any impossible value (negative stock, a dose of 0, an
+unknown weekday), is reported and stops every command.
 
 Drops and syrups: use the dose (drops or ml) as the unit and put what the bottle
 holds in `units_per_pack`. It is an estimate: when the bottle looks nearly empty,
