@@ -1,6 +1,6 @@
-# Concorsi inPA: morning update (skill `concorsi-inpa`)
+# Concorsi inPA (skill `concorsi-inpa`)
 
-A skill that every morning downloads the open public job competitions (*concorsi*) from the inPA portal, syncs them into the **Concorsi inPA** page (an artifact with a database), and lets you manage the list from chat as well.
+A skill that downloads the open public job competitions (*concorsi*) from the inPA portal, syncs them into your own private **Concorsi inPA** page (an artifact with a database, created on first run), and lets you manage the list from chat as well.
 
 ## What it does
 - Downloads competitions with status `OPEN` for the chosen region (or all of Italy, or national notices only).
@@ -11,8 +11,21 @@ A skill that every morning downloads the open public job competitions (*concorsi
 
 ## Requirements
 - The Claude desktop app open and the session linked to the computer: the inPA portal can't be reached from the cloud, so data is downloaded through the built-in browser.
-- The Concorsi inPA page with its database.
+- A Claude account with skills and artifacts enabled. There is no page to prepare: the skill creates it on first run.
 - Chat actions (filters, read, dismissed, cleanup, configuration) only work on the database and don't need the browser.
+
+## Installation and first run
+1. Zip this folder as `concorsi-inpa.skill` and add it to the skills of your Claude account. From the repository root: `zip -r concorsi-inpa.skill concorsi-inpa -x '*/tests/*'`.
+2. Open the Claude desktop app and type `/concorsi-inpa`.
+3. Choose the region. The skill creates a private **Concorsi inPA** page, yours only, and fills it.
+
+From then on the skill finds the page by its title: do not rename it. Each person has their own page, with independent region, read and dismissed items. The page itself is in Italian.
+
+## Contents
+- `SKILL.md`: instructions for Claude.
+- `assets/page.html`: the page created on first run.
+- `references/extract.js`: scripts that read inPA from the built-in browser.
+- `tests/skill.test.mjs`: tests, run with `node --test concorsi-inpa/tests/skill.test.mjs` from the repository root.
 
 ## How to use it
 - **Update**: run the skill (or schedule it every morning). It only prints the parameters used (region, status, pagination) and then proceeds.
@@ -53,7 +66,7 @@ A skill that every morning downloads the open public job competitions (*concorsi
 2. Dismissing is reversible, deleting is not: deletion always asks for confirmation.
 3. Before writing, it states the region and the number of items involved; if nothing matches, it writes nothing.
 4. After each action it reports what was done and how to undo it.
-5. During the morning update `stato` is never touched. Only exception: automatic dismissal of new competitions containing a word from `paroleScartate`.
+5. During the update `stato` is never touched. Only exception: automatic dismissal of new competitions containing a word from `paroleScartate`.
 
 ## Data schema
 - `config/ricerca`: `regioneId`, `nome`, `ultimoAggiornamento`, `giornoUltimaEsecuzione`, `totale`, `paroleScartate[]`, `paroleInteresse[]` (the last two optional).

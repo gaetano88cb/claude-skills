@@ -1,0 +1,334 @@
+<title>Concorsi inPA</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="Elenco quotidiano dei concorsi e avvisi pubblici aperti sul portale inPA per una regione italiana o per tutta Italia. Ogni voce si apre nella stessa lista con il dettaglio e si può scartare anche senza aprirla; i concorsi già letti o scartati vengono ricordati. Un bollettino di bandi della pubblica amministrazione.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: a single column of rows; the open row expands to show its details below the title. */
+:root {
+  --bg: #f1f4f6;
+  --surface: #ffffff;
+  --ink: #15212b;
+  --muted: #5b6a77;
+  --line: #d9e0e6;
+  --accent: #0c6a72;
+  --accent-ink: #ffffff;
+  --tint: #e6f0f1;
+  --new: #9a4a00;
+  --new-bg: #fdeed6;
+  --hero: #cfe8ea;
+  --warm: #8a5a00;
+  --warm-bg: #fff1d0;
+  --hot-bg: #fde4e1;
+  --shadow: 0 1px 2px rgba(21,33,43,.06), 0 6px 18px -8px rgba(21,33,43,.14);
+  --warn: #b42318;
+  --display: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e151b; --surface: #151e26; --ink: #e5ecf1; --muted: #93a2af; --line: #25313b;
+    --accent: #52b6bf; --accent-ink: #06272b; --tint: #13262b; --new: #f4b160; --new-bg: #3b2a12; --hero: #12333a; --warm: #f4c26b; --warm-bg: #3b2f12; --hot-bg: #43201c; --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 20px -10px rgba(0,0,0,.6); --warn: #ff8f80;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e151b; --surface: #151e26; --ink: #e5ecf1; --muted: #93a2af; --line: #25313b;
+  --accent: #52b6bf; --accent-ink: #06272b; --tint: #13262b; --new: #f4b160; --new-bg: #3b2a12; --hero: #12333a; --warm: #f4c26b; --warm-bg: #3b2f12; --hot-bg: #43201c; --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 20px -10px rgba(0,0,0,.6); --warn: #ff8f80;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: linear-gradient(180deg, var(--hero), var(--bg) 300px) no-repeat var(--bg); color: var(--ink);
+  font-family: var(--display); font-size: 15px; line-height: 1.5;
+  padding-block: 20px 96px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); }
+.wrap { max-width: 880px; margin: 0 auto; }
+button, select, input { font: inherit; color: inherit; }
+button:focus-visible, select:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.top { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: flex-end; justify-content: space-between; padding-bottom: 16px; }
+.top > div { min-width: 0; }
+h1 { margin: 0; font-size: 34px; line-height: 1.1; font-weight: 600; letter-spacing: -0.02em; text-wrap: balance; }
+h1::after { content: ""; display: block; width: 44px; height: 4px; border-radius: 4px; background: var(--accent); margin-top: 10px; }
+.sub { margin: 4px 0 0; color: var(--muted); font-size: 13px; font-family: var(--mono); }
+.sub.stale { color: var(--warn); }
+.scope { display: flex; flex-direction: column; gap: 2px; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.scope select { font-size: 14px; letter-spacing: 0; text-transform: none; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; min-width: 200px; }
+
+.bar { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: transparent; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); padding-block: 10px; margin-bottom: 12px; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; }
+.tabs { display: flex; gap: 2px; overflow-x: auto; max-width: 100%; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 3px; box-shadow: var(--shadow); }
+.tabs button { background: none; border: 0; border-radius: 999px; padding: 7px 14px; color: var(--muted); cursor: pointer; white-space: nowrap; transition: background .15s, color .15s; }
+.tabs button:hover { color: var(--ink); }
+.tabs button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+.tabs .n { font-family: var(--mono); font-size: 12px; margin-left: 5px; opacity: 0.8; }
+.tools { display: flex; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.tools input, .tools select { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; font-size: 14px; min-width: 0; }
+.tools input { width: 220px; max-width: 100%; }
+
+.list { list-style: none; margin: 0; padding: 0; }
+.list { display: grid; gap: 10px; }
+.row { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding-inline: 18px; box-shadow: var(--shadow); position: relative; overflow: hidden; transition: border-color .15s, transform .15s; }
+.row:hover { border-color: var(--accent); }
+.row.fresh::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--new); }
+.row.open { border-color: var(--accent); }
+.row.letto:not(.open), .row.scartato:not(.open) { box-shadow: none; background: transparent; }
+.line { display: flex; align-items: center; gap: 12px; }
+.head { display: block; flex: 1 1 auto; min-width: 0; text-align: left; background: none; border: 0; padding: 16px 0 14px; cursor: pointer; }
+.chip { font-family: var(--mono); font-size: 11.5px; padding: 2px 9px; border-radius: 999px; background: var(--tint); color: var(--ink); }
+.chip.warm { background: var(--warm-bg); color: var(--warm); }
+.chip.hot { background: var(--hot-bg); color: var(--warn); font-weight: 500; }
+.meta .ente { flex-basis: 100%; order: -1; margin-bottom: 4px; font-family: var(--display); font-size: 13px; }
+.ttl { display: block; font-weight: 500; font-size: 15px; line-height: 1.4; text-wrap: pretty; overflow-wrap: anywhere; }
+.row:not(.open) .ttl { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.row.letto:not(.open) .ttl, .row.scartato:not(.open) .ttl { color: var(--muted); font-weight: 400; }
+.row.scartato:not(.open) .ttl { text-decoration: line-through; text-decoration-thickness: 1px; }
+.meta { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 5px; font-family: var(--mono); font-size: 12px; color: var(--muted); align-items: center; }
+.meta .ente { overflow-wrap: anywhere; }
+.badge { font-family: var(--mono); font-size: 11px; letter-spacing: 0.05em; text-transform: uppercase; padding: 1px 7px; border-radius: 999px; background: var(--tint); color: var(--accent); }
+.badge.new { background: var(--new-bg); color: var(--new); }
+.urgent { color: var(--warn); }
+
+.detail { padding: 2px 0 16px; }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; margin: 4px 0 18px; padding: 0; }
+.facts div { min-width: 0; background: var(--tint); border-radius: 10px; padding: 9px 12px; }
+.facts dt { font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.facts dd { margin: 2px 0 0; overflow-wrap: anywhere; }
+.facts dd.mono { font-family: var(--mono); font-size: 13px; }
+.text { white-space: pre-line; max-width: 68ch; overflow-wrap: anywhere; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.btn { border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 8px 14px; cursor: pointer; text-decoration: none; color: var(--ink); font-size: 14px; display: inline-block; }
+.btn { border-radius: 999px; padding: 9px 18px; transition: border-color .15s, transform .15s; }
+.btn:hover:not(:disabled) { border-color: var(--accent); transform: translateY(-1px); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 500; }
+.btn.quick { flex: none; padding: 0 14px; min-height: 44px; font-size: 13px; color: var(--muted); }
+.btn.quick:hover:not(:disabled) { color: var(--ink); }
+.btn:disabled { opacity: 0.5; cursor: default; }
+
+.empty { padding: 48px 0; max-width: 52ch; color: var(--muted); }
+.empty strong { display: block; color: var(--ink); font-size: 17px; font-weight: 500; margin-bottom: 4px; }
+.note { margin: 12px 0 0; font-size: 13px; color: var(--muted); }
+.toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); background: var(--ink); color: var(--bg); padding: 10px 14px; border-radius: 8px; display: flex; gap: 14px; align-items: center; font-size: 14px; max-width: calc(100vw - 32px); z-index: 20; }
+.toast button { background: none; border: 0; color: inherit; text-decoration: underline; cursor: pointer; padding: 0; }
+@media (max-width: 560px) { .tools { width: 100%; } .tools input { flex: 1 1 140px; width: auto; } .scope select { min-width: 0; width: 100%; } .scope { width: 100%; } }
+@media (prefers-reduced-motion: no-preference) { .row.open .detail { animation: in 0.18s ease-out; } @keyframes in { from { opacity: 0; transform: translateY(-4px); } } }
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>Concorsi inPA</h1>
+      <p class="sub" id="sub">Carico l'elenco…</p>
+    </div>
+    <label class="scope" for="area"><span>Area</span><select id="area"></select></label>
+  </header>
+  <div class="bar">
+    <div class="tabs" id="tabs"></div>
+    <div class="tools">
+      <input id="q" type="search" placeholder="Cerca per titolo o ente" aria-label="Cerca per titolo o ente">
+      <select id="ord" aria-label="Ordinamento">
+        <option value="recenti">Più recenti</option>
+        <option value="scadenza">In scadenza</option>
+      </select>
+    </div>
+  </div>
+  <ul class="list" id="list"></ul>
+  <div id="empty"></div>
+  <p class="note" id="note" hidden></p>
+</div>
+<div id="toastHost"></div>
+
+<script>
+(function () {
+  var REGIONI = [["11","Molise"],["1","Abruzzo"],["2","Basilicata"],["3","Calabria"],["4","Campania"],["5","Emilia Romagna"],["6","Friuli Venezia Giulia"],["7","Lazio"],["8","Liguria"],["9","Lombardia"],["10","Marche"],["12","Piemonte"],["13","Puglia"],["14","Sardegna"],["15","Sicilia"],["16","Toscana"],["17","Trentino Alto Adige"],["18","Umbria"],["19","Valle d'Aosta"],["20","Veneto"],["-1","Solo avvisi nazionali"],["all","Tutta Italia"]];
+  var S = { cfg: { regioneId: "", nome: "" }, items: [], stati: new Map(), openId: null, ling: new Set(), tab: "nuovi", q: "", ord: "recenti", canWrite: true, db: null, got: { cfg: false, items: false, stati: false }, unsub: null, scopeSub: null };
+  var $ = function (s) { return document.querySelector(s); };
+
+  function h(tag, props) {
+    var e = document.createElement(tag);
+    if (props) Object.keys(props).forEach(function (k) {
+      var v = props[k];
+      if (v == null || v === false) return;
+      if (k === "class") e.className = v;
+      else if (k === "text") e.textContent = v;
+      else if (k.indexOf("on") === 0) e.addEventListener(k.slice(2), v);
+      else e.setAttribute(k, v === true ? "" : v);
+    });
+    for (var i = 2; i < arguments.length; i++) {
+      [].concat(arguments[i]).forEach(function (kid) {
+        if (kid == null || kid === false) return;
+        e.append(kid.nodeType ? kid : document.createTextNode(kid));
+      });
+    }
+    return e;
+  }
+  var fmtD = function (iso) { if (!iso) return ""; var d = new Date(iso); return isNaN(d) ? "" : d.toLocaleDateString("it-IT", { day: "numeric", month: "short", year: "numeric", timeZone: "Europe/Rome" }); };
+  var fmtDT = function (iso) { var d = new Date(iso); return isNaN(d) ? "" : d.toLocaleString("it-IT", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Rome" }); };
+  var daysLeft = function (iso) { return Math.ceil((new Date(iso) - Date.now()) / 864e5); };
+
+  function active() {
+    var now = Date.now();
+    return S.items.filter(function (c) { return c.attivo !== false && !(c.dataScadenza && new Date(c.dataScadenza) < now); });
+  }
+  function visible(c) {
+    var s = S.stati.get(c.id);
+    if (S.tab === "nuovi") return !s || S.ling.has(c.id);
+    if (S.tab === "letti") return s && s.v === "letto";
+    if (S.tab === "scartati") return s && s.v === "scartato";
+    return true;
+  }
+
+  function render() {
+    var all = active();
+    var cnt = { nuovi: 0, letti: 0, scartati: 0, tutti: all.length };
+    all.forEach(function (c) { var s = S.stati.get(c.id); if (!s) cnt.nuovi++; else if (s.v === "letto") cnt.letti++; else cnt.scartati++; });
+
+    // header
+    var sub = $("#sub"); sub.className = "sub";
+    if (S.cfg.ultimoAggiornamento) {
+      var age = (Date.now() - new Date(S.cfg.ultimoAggiornamento)) / 36e5;
+      sub.textContent = (S.cfg.nome || "") + " · " + all.length + " aperti · aggiornato " + fmtDT(S.cfg.ultimoAggiornamento);
+      if (age > 36) { sub.classList.add("stale"); sub.textContent += " · l'aggiornamento automatico non gira da " + Math.floor(age / 24) + " giorni"; }
+    } else { sub.textContent = (S.cfg.nome ? S.cfg.nome + " · " : "") + "in attesa del primo aggiornamento"; }
+
+    var areaSel = $("#area");
+    if (areaSel.value !== String(S.cfg.regioneId)) areaSel.value = String(S.cfg.regioneId);
+    areaSel.disabled = !S.canWrite;
+
+    var tabs = $("#tabs"); tabs.replaceChildren();
+    [["nuovi", "Da leggere"], ["letti", "Letti"], ["scartati", "Scartati"], ["tutti", "Tutti"]].forEach(function (t) {
+      tabs.append(h("button", { type: "button", "aria-pressed": String(S.tab === t[0]), onclick: function () { S.tab = t[0]; S.ling.clear(); S.openId = null; render(); } }, t[1], h("span", { class: "n", text: String(cnt[t[0]]) })));
+    });
+
+    var q = S.q.trim().toLowerCase();
+    var rows = all.filter(visible).filter(function (c) { return !q || ((c.titolo || "") + " " + (c.ente || "") + " " + (c.figura || "")).toLowerCase().indexOf(q) >= 0; });
+    rows.sort(function (a, b) {
+      if (S.ord === "scadenza") return String(a.dataScadenza || "9").localeCompare(String(b.dataScadenza || "9"));
+      return String(b.dataPubblicazione || "").localeCompare(String(a.dataPubblicazione || ""));
+    });
+
+    var list = $("#list"); list.replaceChildren();
+    rows.forEach(function (c) { list.append(row(c)); });
+
+    var empty = $("#empty"); empty.replaceChildren();
+    if (!rows.length) {
+      var loaded = S.got.cfg && S.got.items && S.got.stati;
+      if (!loaded) empty.append(h("div", { class: "empty" }, h("strong", { text: "Carico i concorsi…" })));
+      else if (!all.length) empty.append(h("div", { class: "empty" }, h("strong", { text: "Nessun dato per quest'area" }), "I concorsi arrivano con l'aggiornamento della mattina. Per averli subito, chiedi a Claude di aggiornare i concorsi inPA."));
+      else if (S.tab === "nuovi" && !q) empty.append(h("div", { class: "empty" }, h("strong", { text: "Hai finito" }), "Tutti i concorsi aperti sono stati letti o scartati. Domattina compaiono quelli nuovi."));
+      else empty.append(h("div", { class: "empty" }, h("strong", { text: "Nessun risultato" }), "Cambia scheda o ricerca per vedere altri concorsi."));
+    }
+    var op = list.querySelector(".row.open"); if (op && S.justOpened) { S.justOpened = false; op.scrollIntoView({ block: "nearest" }); }
+  }
+
+  function row(c) {
+    var st = S.stati.get(c.id), open = S.openId === c.id;
+    var isNew = !st && c.primaVolta && c.primaVolta === S.cfg.giornoUltimaEsecuzione;
+    var dl = c.dataScadenza ? daysLeft(c.dataScadenza) : null;
+    var meta = h("span", { class: "meta" },
+      isNew && h("span", { class: "badge new", text: "Nuovo" }),
+      st && S.tab !== "nuovi" && h("span", { class: "badge", text: st.v === "letto" ? "Letto" : "Scartato" }),
+      c.ente && h("span", { class: "ente", text: c.ente }),
+      c.dataScadenza && h("span", { class: "chip" + (dl !== null && dl <= 3 ? " hot" : dl !== null && dl <= 7 ? " warm" : ""), text: "scade " + fmtD(c.dataScadenza) + (dl !== null ? " · " + (dl <= 0 ? "oggi" : dl + " g") : "") }),
+      c.numPosti > 0 && h("span", { class: "chip", text: c.numPosti + (c.numPosti === 1 ? " posto" : " posti") }),
+      c.procedura && h("span", { class: "chip", text: c.procedura })
+    );
+    var head = h("button", { type: "button", class: "head", "aria-expanded": String(open), "aria-controls": "d-" + c.id, onclick: function () { toggle(c.id); } }, h("span", { class: "ttl", text: c.titolo || "(senza titolo)" }), meta);
+    var quick = !open && (!st || st.v !== "scartato") && h("button", { type: "button", class: "btn quick", disabled: !S.canWrite, "aria-label": "Scarta: " + (c.titolo || "concorso senza titolo"), onclick: function () { discard(c.id); }, text: "Scarta" });
+    var li = h("li", { class: "row" + (open ? " open" : "") + (st ? " " + st.v : "") + (isNew ? " fresh" : ""), "data-id": c.id }, h("div", { class: "line" }, head, quick));
+    if (open) li.append(detail(c, st));
+    return li;
+  }
+
+  function detail(c, st) {
+    var facts = [["Ente", c.ente], ["Sede", c.sedi], ["Tipologia", c.categorie], ["Valutazione", c.procedura], ["Posti", c.numPosti], ["Figura ricercata", c.figura], ["Pubblicato", fmtD(c.dataPubblicazione)], ["Scadenza candidature", fmtD(c.dataScadenza)], ["Codice", c.codice, true]]
+      .filter(function (f) { return f[1] !== undefined && f[1] !== null && f[1] !== ""; });
+    var rid = String(c.id).replace(/[^A-Za-z0-9]/g, "");
+    var link = "https://www.inpa.gov.it/bandi-e-avvisi/dettaglio-bando-avviso/?concorso_id=" + rid;
+    var actions = h("div", { class: "actions" },
+      h("a", { class: "btn primary", href: link, target: "_blank", rel: "noopener noreferrer", text: "Apri su inPA e candidati ↗" }),
+      st ? h("button", { type: "button", class: "btn", disabled: !S.canWrite, onclick: function () { restore(c.id); }, text: "Rimetti da leggere" }) : null,
+      !st || st.v !== "scartato" ? h("button", { type: "button", class: "btn", disabled: !S.canWrite, onclick: function () { discard(c.id); }, text: "Scarta" }) : null
+    );
+    return h("div", { class: "detail", id: "d-" + c.id },
+      h("dl", { class: "facts" }, facts.map(function (f) { return h("div", null, h("dt", { text: f[0] }), h("dd", { class: f[2] ? "mono" : "", text: Array.isArray(f[1]) ? f[1].join(", ") : String(f[1]) })); })),
+      h("div", { class: "text", text: c.testo || "Il testo completo è disponibile su inPA." }),
+      actions);
+  }
+
+  function toggle(id) {
+    if (S.openId === id) { S.openId = null; render(); return; }
+    S.openId = id; S.ling.add(id); S.justOpened = true;
+    if (!S.stati.has(id) && S.canWrite) put(id, "letto");
+    render();
+  }
+  function put(id, v) {
+    if (!S.db) return Promise.resolve();
+    return S.db.doc("stato/" + id).set({ v: v, at: new Date().toISOString() }).catch(function () { flash("Non sono riuscito a salvare la scelta. Riprova."); });
+  }
+  function restore(id) { if (S.db) S.db.doc("stato/" + id).delete().catch(function () { flash("Non sono riuscito a salvare la scelta."); }); }
+  function discard(id) {
+    var prev = S.stati.get(id), back = S.tab !== "nuovi" && prev ? prev.v : null;
+    if (S.openId === id) S.openId = null;
+    S.ling.delete(id);
+    put(id, "scartato");
+    flash("Concorso scartato", function () { if (back) put(id, back); else restore(id); });
+    render();
+  }
+
+  var toastT;
+  function flash(msg, undo) {
+    var host = $("#toastHost"); host.replaceChildren(); clearTimeout(toastT);
+    var t = h("div", { class: "toast", role: "status" }, h("span", { text: msg }), undo && h("button", { type: "button", onclick: function () { undo(); host.replaceChildren(); }, text: "Annulla" }));
+    host.append(t); toastT = setTimeout(function () { host.replaceChildren(); }, 7000);
+  }
+
+  function showNote(msg) { var n = $("#note"); n.hidden = !msg; n.textContent = msg || ""; }
+
+  function subscribeItems() {
+    if (S.scopeSub) { S.scopeSub(); S.scopeSub = null; }
+    S.got.items = false; S.items = [];
+    S.scopeSub = S.db.collection("concorsi").where("scope", "==", String(S.cfg.regioneId)).limit(1000).onSnapshot(function (snap) {
+      S.items = snap.docs.map(function (d) { return Object.assign({}, d.data(), { id: d.id }); });
+      S.got.items = true; render();
+    }, function () { showNote("Non riesco a leggere l'archivio dei concorsi."); });
+  }
+
+  async function init() {
+    var sel = $("#area");
+    REGIONI.forEach(function (r) { sel.append(h("option", { value: r[0], text: r[1] })); });
+    sel.addEventListener("change", function () {
+      var r = REGIONI.filter(function (x) { return x[0] === sel.value; })[0];
+      if (!S.db || !r) return;
+      S.db.doc("config/ricerca").set(Object.assign({}, S.cfg, { regioneId: r[0], nome: r[1] })).catch(function () { flash("Non sono riuscito a cambiare area."); });
+    });
+    $("#q").addEventListener("input", function (e) { S.q = e.target.value; S.ling.clear(); render(); });
+    $("#ord").addEventListener("change", function (e) { S.ord = e.target.value; render(); });
+    render();
+
+    var db = null, user = null;
+    try { if (window.claude && claude.use) { db = await claude.use("db"); user = await claude.use("user"); } } catch (e) {}
+    if (!db) { $("#sub").textContent = "Archivio non disponibile"; showNote("Apri la pagina da claude.ai con il tuo account per vedere i concorsi."); return; }
+    S.db = db;
+    try { var cw = user && (await user.can("data.write")); if (cw === false) { S.canWrite = false; showNote("Sei in sola lettura: le scelte letto e scartato non vengono salvate."); } } catch (e) {}
+
+    var slow = setTimeout(function () { if (!(S.got.cfg && S.got.items && S.got.stati)) showNote("L'archivio non risponde ancora. Quello che vedi potrebbe non essere aggiornato."); }, 10000);
+    db.doc("config/ricerca").onSnapshot(function (snap) {
+      var prev = String(S.cfg.regioneId), first = !S.got.cfg;
+      if (snap.exists) S.cfg = snap.data();
+      S.got.cfg = true;
+      if (first || String(S.cfg.regioneId) !== prev) subscribeItems();
+      render();
+    }, function () { showNote("Non riesco a leggere la configurazione."); });
+    db.collection("stato").onSnapshot(function (snap) {
+      var m = new Map(); snap.docs.forEach(function (d) { m.set(d.id, d.data()); });
+      S.stati = m; S.got.stati = true;
+      if (S.got.cfg && S.got.items && S.got.stati) { clearTimeout(slow); showNote(S.canWrite ? "" : "Sei in sola lettura: le scelte letto e scartato non vengono salvate."); }
+      render();
+    }, function () { showNote("Non riesco a leggere i concorsi già letti."); });
+  }
+  init();
+})();
+</script>
