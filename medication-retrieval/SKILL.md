@@ -1,6 +1,6 @@
 ---
 name: medication-retrieval
-description: Finds the prescriptions a doctor sent by email, including emails forwarded by a relative, and joins the PDF attachments into a single medications.pdf ready for the pharmacy, in English or Italian. Use it whenever the user wants the prescriptions from the doctor's emails, asks to get, download, print, join or merge prescription PDFs, or asks whether the doctor has sent them, even if they don't name the doctor or the skill. Also in Italian - "prendi le ricette", "scarica le ricette del medico", "unisci le ricette", "ricette da stampare", "sono arrivate le ricette?", "promemoria della dottoressa", "ricette di papà". Not for working out which medicines are running out or what to ask the doctor for (that is family-medications), and not for merging PDFs unrelated to prescriptions.
+description: Finds the prescriptions a doctor sent by email, including emails forwarded by a relative, and joins the PDF attachments into a single medications.pdf ready for the pharmacy, then moves those emails to the trash, in English or Italian. Use it whenever the user wants the prescriptions from the doctor's emails, asks to get, download, print, join or merge prescription PDFs, or asks whether the doctor has sent them, even if they don't name the doctor or the skill. Also in Italian - "prendi le ricette", "scarica le ricette del medico", "unisci le ricette", "ricette da stampare", "sono arrivate le ricette?", "promemoria della dottoressa", "ricette di papà". Not for working out which medicines are running out or what to ask the doctor for (that is family-medications), and not for merging PDFs unrelated to prescriptions.
 ---
 
 # Medication retrieval
@@ -11,9 +11,10 @@ ask only when there is a real choice to make.
 
 Reply in the user's language. Leave medicine and people's names as printed.
 
-It needs the Gmail tools (search, read, download attachment). If they are not
-available, say the Gmail connector has to be connected and stop. The skill only
-reads: never send, forward, label or delete an email.
+It needs the Gmail tools (search, read, download attachment, trash). If they are
+not available, say the Gmail connector has to be connected and stop. The only
+change it makes to the mailbox is the one in section 6: never send, forward or
+label an email, and never delete one permanently.
 
 ## 1. Which doctor
 
@@ -57,7 +58,9 @@ the doctor's address. If the name leads to two different people, ask which one.
 Skip messages that only mention the doctor.
 
 **Nothing found**: try the last name alone, then `newer_than:1y`. If there is
-still nothing, say what was searched and ask for the exact name shown in the
+still nothing, look in the trash (`in:trash`), where this skill puts the emails
+already used: if they are there, show them and ask before preparing them again.
+Otherwise say what was searched and ask for the exact name shown in the
 email, or whether it goes to another mailbox. If only older ones turn up, show
 them with their dates and ask before preparing them.
 
@@ -121,6 +124,30 @@ or two how many prescriptions it holds, for whom and of which date. On a first
 use, or when the address is new, also say which sender the emails came from, so
 that a wrong match is noticed. Mention anything left out, except copies and
 indexes.
+
+## 6. Move the used emails to the trash
+
+Do this only once `medications.pdf` has been created **and** given to the user:
+until then the emails are the only copy. The user wants it as a routine step, so
+don't ask for confirmation.
+
+Move to the trash each message whose prescriptions are **all** in the PDF,
+including the extra copies forwarded later. Use the tool that trashes a single
+message, not the whole thread: a thread can hold other messages.
+
+Leave a message where it is when:
+
+- it holds a prescription that is not in the PDF, because the user didn't choose
+  it, it was too old, or its file couldn't be opened;
+- it holds something else the user may need, such as a note from the doctor or an
+  attachment you couldn't identify.
+
+Then add one line to the reply: how many emails went to the trash, that Gmail
+keeps them there for 30 days, and which ones stayed and why. If a move fails, say
+so; the PDF is still good. If the user asked to keep the emails, skip this
+section. If they want them back, take them out of the trash.
+
+## Privacy
 
 Prescriptions carry health data and tax codes. Don't repeat tax codes, home
 addresses or exemption codes in the chat, and don't upload the PDF anywhere the

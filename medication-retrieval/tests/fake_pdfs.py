@@ -69,6 +69,8 @@ if __name__ == "__main__":
         "several-emails-asks/files/mailbox/m1": {f"Promemoria {a}.pdf": mario1, f"Promemoria {b}.pdf": mario2, "Elenco_NRE.pdf": index(a, b)},
         "several-emails-asks/files/mailbox/m2": {f"Promemoria {c}.pdf": lucia, "Elenco_NRE.pdf": index(c)},
     }
+    for m in ("m1", "m2"):
+        files[f"partial-choice-keeps-email/files/mailbox/{m}"] = files[f"several-emails-asks/files/mailbox/{m}"]
     for folder, contents in files.items():
         (evals / folder).mkdir(parents=True, exist_ok=True)
         for name, data in contents.items():

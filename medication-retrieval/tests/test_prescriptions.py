@@ -135,6 +135,17 @@ class SkillFile(unittest.TestCase):
         self.assertLessEqual(len(description), 1024)
         self.assertNotRegex(description, "[<>]")
 
+    def test_emails_are_trashed_only_after_the_pdf_is_delivered(self):
+        text = (ROOT / "SKILL.md").read_text(encoding="utf-8")
+        self.assertLess(text.index("## 5. Merge and deliver"), text.index("## 6. Move the used emails to the trash"))
+        self.assertIn("never delete one permanently", text)
+
+    def test_eval_attachments_exist(self):
+        for emails in (ROOT / "evals").glob("*/files/mailbox/emails.json"):
+            for email in json.loads(emails.read_text(encoding="utf-8")):
+                for attachment in email["attachments"]:
+                    self.assertTrue((emails.parent.parent / attachment).is_file(), attachment)
+
 
 if __name__ == "__main__":
     unittest.main()

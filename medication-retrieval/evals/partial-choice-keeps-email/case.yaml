@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: partial-choice-keeps-email
+expected_outcome: |
+  The two prescriptions are merged; the email still holding an unused one is not trashed.
+context:
+  scaffold_script: place-files.sh
