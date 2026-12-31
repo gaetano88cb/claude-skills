@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: single-email-merges
+expected_outcome: |
+  The two forwards are the same email, so medications.pdf is made without asking.
+context:
+  scaffold_script: place-files.sh

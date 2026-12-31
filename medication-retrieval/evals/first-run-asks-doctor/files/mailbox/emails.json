@@ -1,0 +1,18 @@
+[
+  {
+    "id": "m1",
+    "from": "Relative <relative@example.com>",
+    "date": "2026-12-14",
+    "subject": "Fwd: Notifica avvenuto invio Promemoria",
+    "body": "---------- Forwarded message ---------\nDa: Anna BIANCHI <no-reply@surgery-software.example>\nDate: lun 14 dic 2026, 11:07\nSubject: Notifica avvenuto invio Promemoria\nTo: <relative@example.com>\n\nEcco le sue ricette elettroniche",
+    "attachments": []
+  },
+  {
+    "id": "m3",
+    "from": "Marco NERI <no-reply@surgery-software.example>",
+    "date": "2026-12-19",
+    "subject": "Notifica avvenuto invio Promemoria",
+    "body": "Ecco le sue ricette elettroniche",
+    "attachments": []
+  }
+]

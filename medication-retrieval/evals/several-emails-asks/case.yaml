@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: several-emails-asks
+expected_outcome: |
+  Two different emails, so the prescriptions are listed and the user is asked to choose.
+context:
+  scaffold_script: place-files.sh
