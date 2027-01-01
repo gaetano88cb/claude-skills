@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Match RAW photos with their exported images, entirely on this computer.
 
-Usage: detect.py FOLDER [-o report.html] [--lang en|it] [--no-metadata] [--names]
+Usage: detect.py FOLDER [--lang en|it] [--save | -o report.html] [--no-names] [--no-metadata]
 
-Writes a self-contained HTML report and prints only counts, so that no file name
-leaves the computer when an assistant reads the output. --names also prints the
-tables. Photos are only ever opened for reading, and pixels are never decoded.
+Prints the counts and the tables, and writes nothing unless asked: --save adds a
+self-contained HTML report to the folder. --no-names prints only the counts, so that
+no file name leaves the computer when an assistant reads the output. Photos are only ever opened for reading, and pixels are never decoded.
 Standard library only.
 """
 import argparse
@@ -25,6 +25,7 @@ IMAGE = set("""jpg jpeg jpe jfif png tif tiff webp heic heif hif avif jxl jp2 ps
 bmp""".split())
 SKIP_DIRS = {"@eadir", "#recycle", "$recycle.bin", "system volume information"}
 REPORT_NAME = "unproduced-photos.html"
+MAX_ROWS = 100  # per printed table: an assistant cuts longer output without saying so
 
 # Names a DNG gets when it is made from another RAW of the same shot.
 DERIVED_DNG = re.compile(
@@ -430,7 +431,7 @@ TEXT = {
         "same_name": "Several RAW photos have this name",
         "date": "Same name, but taken on a different day",
         "same_time": "Different name, same capture time",
-        "problems": "Could not be read", "foot": "Created on this computer on {d}. "
+        "problems": "Could not be read", "more": "{n} more", "foot": "Created on this computer on {d}. "
         "Photos were only read. This page makes no network requests.",
     },
     "it": {
@@ -447,7 +448,7 @@ TEXT = {
         "same_name": "Più RAW hanno questo nome",
         "date": "Stesso nome, ma scattata in un altro giorno",
         "same_time": "Nome diverso, stessa ora di scatto",
-        "problems": "Non leggibili", "foot": "Creato su questo computer il {d}. "
+        "problems": "Non leggibili", "more": "altri {n}", "foot": "Creato su questo computer il {d}. "
         "Le foto sono state solo lette. Questa pagina non fa richieste in rete.",
     },
 }
@@ -625,8 +626,10 @@ def markdown(result, lang):
         if rows:
             print(f"\n## {title} ({len(rows)})\n\n| " + " | ".join(heads) + " |")
             print("|" + "---|" * len(heads))
-            for row in rows:
+            for row in rows[:MAX_ROWS]:
                 print("| " + " | ".join(row) + " |")
+            if len(rows) > MAX_ROWS:
+                print("\n" + t["more"].format(n=len(rows) - MAX_ROWS))
 
     table(t["unproduced"], [t["raw"], t["taken"], t["note"]],
           [[f"**{path(s.main)}**", when(s.main), cell(note(s, t))] for s in result["unproduced"]])
@@ -640,10 +643,12 @@ def markdown(result, lang):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("folder")
-    parser.add_argument("-o", "--output", help=f"report file (default: {REPORT_NAME} in the folder)")
+    parser.add_argument("-o", "--output", help="save the HTML report to this file")
+    parser.add_argument("--save", action="store_true",
+                        help=f"save the HTML report as {REPORT_NAME} in the folder")
     parser.add_argument("--lang", choices=sorted(TEXT), default="en")
     parser.add_argument("--no-metadata", action="store_true", help="compare names only")
-    parser.add_argument("--names", action="store_true", help="also print the tables, with file names")
+    parser.add_argument("--no-names", action="store_true", help="print only the counts")
     args = parser.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -651,14 +656,16 @@ def main(argv=None):
     if not os.path.isdir(root):
         sys.exit("ERROR: folder not found")
     result = analyse(root, not args.no_metadata)
-    output = os.path.abspath(os.path.expanduser(args.output or os.path.join(root, REPORT_NAME)))
-    try:
-        with open(output, "w", encoding="utf-8", errors="replace") as f:
-            f.write(render(root, result, args.lang))
-    except OSError as error:
-        sys.exit(f"ERROR: cannot write the report ({error.strerror}). Choose another place with -o.")
+    output = None
+    if args.save or args.output:
+        output = os.path.abspath(os.path.expanduser(args.output or os.path.join(root, REPORT_NAME)))
+        try:
+            with open(output, "w", encoding="utf-8", errors="replace") as f:
+                f.write(render(root, result, args.lang))
+        except OSError as error:
+            sys.exit(f"ERROR: cannot write the report ({error.strerror}). Choose another place with -o.")
     shots = result["shots"]
-    print(json.dumps({
+    counts = {
         "raw_photos": len(shots),
         "raw_files": len(result["raws"]),
         "image_files": len(result["images"]),
@@ -669,9 +676,11 @@ def main(argv=None):
         "images_without_raw": len(result["orphans"]),
         "raw_without_capture_date": sum(1 for s in shots if not s.main.meta.taken),
         "unreadable": len(result["problems"]),
-        "report": output,
-    }, indent=2))
-    if args.names:
+    }
+    if output:
+        counts["report"] = output
+    print(json.dumps(counts, indent=2))
+    if not args.no_names:
         markdown(result, args.lang)
 
 

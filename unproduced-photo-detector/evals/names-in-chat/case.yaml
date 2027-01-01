@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: names-in-chat
 expected_outcome: |
-  The counter restarted, so names repeat: maggio/DSC_0001 and settembre/DSC_0002 are unproduced. The names are shown because the user asked.
+  The counter restarted, so names repeat: maggio/DSC_0001 and settembre/DSC_0002 are unproduced. The tables are shown in the chat, no file is written, and the reply ends by asking whether to save the report.
 context:
   scaffold_script: place-files.sh

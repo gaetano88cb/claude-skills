@@ -1,27 +1,23 @@
 ---
 name: unproduced-photo-detector
-description: Finds the RAW photos in a folder on the user's computer that were never produced, meaning developed or exported to JPG, TIFF, HEIC or another image format, and the RAW photos with more than one produced image. Compares file names first and metadata when needed, entirely on the computer, and writes a clear table report, in English or Italian. Use it whenever the user wants to know which RAW files are still to edit, develop or export, asks to match or compare RAW files with JPGs, or looks for duplicate exports of the same shot, even without naming the skill. Also in Italian - "quali raw non ho ancora prodotto", "quali foto devo ancora sviluppare", "raw senza jpg", "confronta raw e jpg", "foto non postprodotte", "jpg doppi dello stesso raw". Not for editing, converting, rating or tagging photos, and not for finding photos that look alike.
+description: Finds the RAW photos in a folder on the user's computer that were never produced, meaning developed or exported to JPG, TIFF, HEIC or another image format, and the RAW photos with more than one produced image. Compares file names first and metadata when needed, without uploading any photo, and shows clear tables in the chat, in English or Italian. Use it whenever the user wants to know which RAW files are still to edit, develop or export, asks to match or compare RAW files with JPGs, or looks for duplicate exports of the same shot, even without naming the skill. Also in Italian - "quali raw non ho ancora prodotto", "quali foto devo ancora sviluppare", "raw senza jpg", "confronta raw e jpg", "foto non postprodotte", "jpg doppi dello stesso raw". Not for editing, converting, rating or tagging photos, and not for finding photos that look alike.
 ---
 
 # Unproduced photo detector
 
 Answers one question: which RAW photos in this folder still have to be produced?
-A script does the matching and writes the report. Reply in the user's language.
+A script does the matching, and the results are shown in the chat. Reply in the user's language.
 
-## Privacy comes first
+## Privacy
 
-The user wants nothing about the photos to leave the computer. Anything a command
-prints, and any file opened here, reaches the model on a server. So:
+The photos never leave the computer. Their file names do reach the model, because the
+results are shown in the chat.
 
 - Run the script **on the computer that holds the photos**. Don't upload, attach or
   stage photos to run it elsewhere.
-- Don't list the folder, and don't open the report. Both are full of file names.
-  The script prints only counts, and those are enough for the reply.
 - Never open a photo or look at its content.
-
-If the user asks to see the names in the chat, say in one line that the file names
-(not the photos) would then be sent to Claude, and use `--names` once they agree.
-A request that already says so is an agreement.
+- If the user says that the names must stay on the computer too, add `--no-names` to
+  every run, don't list the folder or open the report, and reply with the counts only.
 
 ## 1. Get to the folder
 
@@ -42,29 +38,38 @@ The user gives the folder. If they didn't, ask which one.
 python3 <skill-folder>/scripts/detect.py "FOLDER" --lang it
 ```
 
-`--lang` is `it` or `en`. It looks in the folder and all its subfolders, and only
-reads the photos. The report is `unproduced-photos.html` in that folder; use
-`-o FILE` if the user wants it elsewhere or the folder is read-only.
+`--lang` is `it` or `en`. It looks in the folder and all its subfolders, only reads the
+photos and writes no file. It prints the counts, then the tables.
 
 On tens of thousands of files, or a slow network drive, reading the metadata can take
 minutes. `--no-metadata` is faster, but misses renamed exports and can't tell apart
 two shots with the same name, so say so if you use it.
 
-## 3. Reply
+## 3. Reply in the chat
 
-Keep it to a few lines, with the unproduced photos first, in bold:
+The reply has these parts, in this order:
 
-> **37 RAW su 412 non sono mai stati prodotti.**
+1. The number of unproduced photos, in bold.
+2. The script's tables, with every row it printed.
+3. The notes below that apply.
+4. Always last, the question whether to save the report in the folder too.
+
+> **3 RAW su 412 non sono mai stati prodotti.**
 >
-> | | |
+> | File RAW | Scattata |
 > |---|---|
-> | Con più di un'immagine | 12 |
-> | Da controllare a occhio | 3 |
+> | **RAW/IMG_4204.CR3** | 2026-05-01 10:04 |
+> | **RAW/IMG_4207.CR3** | 2026-05-01 10:07 |
+> | **RAW/IMG_4211.CR3** | 2026-05-01 10:11 |
 >
-> L'elenco è in `unproduced-photos.html`, nella cartella delle foto: si apre con un
-> doppio clic. Foto e nomi dei file sono rimasti sul tuo computer.
+> Le foto sono rimaste sul tuo computer; qui sono arrivati solo i nomi dei file.
+>
+> Vuoi che salvi l'elenco anche nella cartella delle foto?
 
-Leave out rows that are zero. Then add, only if it applies:
+The script prints at most 100 rows per table and then how many are left: repeat that
+number, and say that the saved report has them all.
+
+Notes:
 
 - `of_which_camera_jpeg_only`: these have a JPEG, but the camera made it together
   with the RAW, so they count as unproduced. Worth saying, because the user will see
@@ -76,6 +81,14 @@ Leave out rows that are zero. Then add, only if it applies:
 
 If `raw_photos` is 0, check the path with the user before saying that nothing is
 missing.
+
+## 4. Save only after a yes
+
+Save when the user says yes to the question, or had already asked for the file (then
+skip the question and say where it is). Run the same command again with
+`--save --no-names`: it writes `unproduced-photos.html` in the folder, replacing an
+earlier one. Use `-o FILE` instead of `--save` for another place or a read-only folder.
+Then say in one line where the file is and that it opens with a double click.
 
 Offer nothing that deletes or moves files: a second image of the same RAW is often
 wanted, such as a black and white version.

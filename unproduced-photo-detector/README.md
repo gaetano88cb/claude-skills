@@ -3,20 +3,22 @@
 Finds the RAW photos in a folder that you never produced, meaning those with no matching JPG, TIFF, HEIC or other exported image. It also shows the RAW photos with more than one produced image. It works in English and Italian.
 
 ## Privacy
-- Everything runs on your computer. Photos are never uploaded, and the script never looks at the picture itself: it reads names and, when needed, metadata such as the capture time.
-- File names stay on your computer too. Claude sees only the counts, unless you ask for the names in the chat.
-- The report is a single HTML file that makes no network requests. Your browser is told to block them.
+- The script runs on your computer. Photos are never uploaded, and the script never looks at the picture itself: it reads names and, when needed, metadata such as the capture time.
+- The results are shown in the chat, so the file names reach Claude. Say that the names must stay on your computer and Claude sees only the counts.
+- The optional report is a single HTML file that makes no network requests. Your browser is told to block them.
 - Photos are only read: nothing is changed, moved or deleted.
 
-## The report
-The script writes `unproduced-photos.html` in the photo folder, with these tables:
+## The results
+The tables appear in the chat. At the end of every run Claude asks whether to save them in the photo folder too, as `unproduced-photos.html`. Nothing is written without your yes.
 
 | Table | What it holds |
 |---|---|
-| **Never produced** | RAW files with no produced image. It comes first and stands out, with a button to copy the list |
+| **Never produced** | RAW files with no produced image. It comes first and stands out, with a button to copy the list in the saved report |
 | More than one image | RAW files with several images, each with its folder and size |
 | To check by eye | Uncertain cases, such as an image with the same name taken on another day |
-| Images without a RAW | Everything left over, collapsed |
+| Images without a RAW | Everything left over. The chat shows only how many; the saved report lists them |
+
+The chat shows up to 100 rows per table and says how many are left. The saved report has them all.
 
 ## How it matches
 - It looks in the folder and all its subfolders, so `RAW/` and `export/` can be separate.
@@ -35,9 +37,10 @@ It knows the RAW formats of Canon, Nikon, Sony, Fujifilm, Panasonic, Olympus/OM 
 
 | You say | What happens |
 |---|---|
-| "Which RAW files in D:\Photos\Norway are still to edit?" | Writes the report and tells you how many |
+| "Which RAW files in D:\Photos\Norway are still to edit?" | Shows the tables in the chat, then asks whether to save them in the folder |
 | "Quali raw non ho ancora prodotto in Foto/2026?" | The same, in Italian |
-| "...and list them here" | Also shows the tables in the chat, so the file names reach Claude |
+| "...and save the list in the folder" | Also saves the report, without asking |
+| "...but keep the file names on my computer" | Tells you only how many, then asks whether to save the report |
 
 ## Script
 
@@ -45,14 +48,15 @@ It knows the RAW formats of Canon, Nikon, Sony, Fujifilm, Panasonic, Olympus/OM 
 
 | Option | Purpose |
 |---|---|
-| `-o FILE` | Write the report somewhere else |
-| `--lang en\|it` | Language of the report |
+| `--save` | Save the report as `unproduced-photos.html` in the folder |
+| `-o FILE` | Save the report somewhere else |
+| `--lang en\|it` | Language of the tables and the report |
 | `--no-metadata` | Compare names only: faster on very large or network folders |
-| `--names` | Also print the tables, with file names |
+| `--no-names` | Print only the counts |
 
 ## Files
 - `SKILL.md`: instructions for Claude.
-- `scripts/detect.py`: does the matching and writes the report.
+- `scripts/detect.py`: does the matching, prints the tables and writes the report on request.
 - `tests/`: run with `python3 -m unittest discover -s unproduced-photo-detector/tests` from the repository root. `fake_photos.py` builds tiny files with metadata and no picture.
 - `evals/`: test cases with realistic requests, in the layout `claude plugin eval` reads. They are not part of the packaged skill.
 

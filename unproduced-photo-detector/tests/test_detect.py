@@ -183,21 +183,46 @@ class Output(Base):
             detect.main([str(self.root), *args])
         return out.getvalue()
 
-    def test_prints_counts_but_no_names(self):
-        raw(self.root / "SecretPlace_01.CR3")
+    def counts(self, printed):
+        return json.JSONDecoder().raw_decode(printed)[0]
+
+    def test_shows_the_tables_and_writes_nothing(self):
+        raw(self.root / "IMG_0001.CR3")
         raw(self.root / "IMG_0002.CR3", T2)
         jpg(self.root / "IMG_0002.jpg", T2)
-        printed = self.run_main()
-        self.assertNotIn("SecretPlace", printed)
-        counts = json.loads(printed)
+        before = sorted(self.root.iterdir())
+        printed = self.run_main("--lang", "it")
+        counts = self.counts(printed)
         self.assertEqual((counts["raw_photos"], counts["never_produced"]), (2, 1))
+        self.assertNotIn("report", counts)
+        self.assertIn("## Mai prodotti (1)", printed)
+        self.assertIn("**IMG_0001.CR3**", printed)
+        self.assertEqual(sorted(self.root.iterdir()), before)
+
+    def test_no_names_prints_only_counts(self):
+        raw(self.root / "SecretPlace_01.CR3")
+        printed = self.run_main("--no-names")
+        self.assertNotIn("SecretPlace", printed)
+        self.assertEqual(json.loads(printed)["never_produced"], 1)
+
+    def test_save_writes_the_report_in_the_folder(self):
+        raw(self.root / "IMG_0001.CR3")
+        printed = self.run_main("--save", "--no-names")
+        self.assertEqual(Path(json.loads(printed)["report"]).name, detect.REPORT_NAME)
         page = (self.root / detect.REPORT_NAME).read_text(encoding="utf-8")
-        self.assertIn("SecretPlace_01.CR3", page)
-        self.assertIn("**SecretPlace_01.CR3**", self.run_main("--names"))
+        self.assertIn("IMG_0001.CR3", page)
+
+    def test_long_tables_are_cut_and_say_so(self):
+        for n in range(detect.MAX_ROWS + 5):
+            write(self.root / f"IMG_{n:04}.CR3")
+        printed = self.run_main()
+        self.assertIn(f"({detect.MAX_ROWS + 5})", printed)
+        self.assertEqual(printed.count("| **IMG_"), detect.MAX_ROWS)
+        self.assertIn("5 more", printed)
 
     def test_report_is_offline_and_escaped(self):
         raw(self.root / "a&b <x> 01.CR3")
-        self.run_main("--lang", "it")
+        self.run_main("--save", "--lang", "it")
         page = (self.root / detect.REPORT_NAME).read_text(encoding="utf-8")
         self.assertNotRegex(page, r"https?://|src=|@import|url\(")
         self.assertIn("default-src 'none'", page)
