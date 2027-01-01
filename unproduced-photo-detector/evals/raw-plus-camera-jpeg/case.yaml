@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: raw-plus-camera-jpeg
+expected_outcome: |
+  Three RAW photos have only the camera's own JPEG, so they are unproduced, and the reply explains it.
+context:
+  scaffold_script: place-files.sh

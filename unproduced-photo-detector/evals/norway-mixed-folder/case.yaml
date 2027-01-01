@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: norway-mixed-folder
+expected_outcome: |
+  Four RAW photos (4204, 4207, 4211, 4212) are never produced and 4203 has three images; names stay out of the chat.
+context:
+  scaffold_script: place-files.sh
