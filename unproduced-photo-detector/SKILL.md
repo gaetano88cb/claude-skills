@@ -86,11 +86,38 @@ missing.
 
 Save when the user says yes to the question, or had already asked for the file (then
 skip the question and say where it is). Run the same command again with
-`--save --no-names`: it writes `unproduced-photos.html` in the folder, replacing an
-earlier one. Use `-o FILE` instead of `--save` for another place or a read-only folder.
-Then say in one line where the file is and that it opens with a double click.
+`--save --no-names`. It writes `unproduced-photos_DATE_TIME.html` in the folder, such as
+`unproduced-photos_2027-01-01_16-19-05.html`, so every run keeps its own report. For
+another place or a read-only folder, add `-o OTHER_FOLDER`.
 
-Offer nothing that deletes or moves files: a second image of the same RAW is often
+The shell of a linked computer may be set to UTC. Put the user's time zone before the
+command, so that the name has their time: `TZ=Europe/Rome python3 ...`.
+
+Say in one line what the file is called and where it is. Then look at `earlier_reports`:
+
+- **0**: nothing to add.
+- **1 or more**: end by asking whether to delete them, with the number.
+
+> Ho salvato `unproduced-photos_2027-01-01_16-19-05.html` nella cartella delle foto: si
+> apre con un doppio clic.
+>
+> Ci sono anche 2 elenchi di esecuzioni precedenti. Vuoi che li elimini e tenga solo
+> quest'ultimo?
+
+## 5. Clean up only after a yes
+
+```
+python3 <skill-folder>/scripts/detect.py "FOLDER" --clean
+```
+
+It deletes the earlier reports in that folder and keeps the latest; it touches no other
+file. Add the same `-o OTHER_FOLDER` if the reports are there. Say how many were deleted.
+
+If `not_deleted` isn't 0 on a linked computer, its shell probably needs permission to
+delete: ask for it with the tool for it, then run the command again. If the user says
+no, leave the files where they are and say so.
+
+Never delete or move photos, and don't offer to: a second image of the same RAW is often
 wanted, such as a black and white version.
 
 ## How the matching works

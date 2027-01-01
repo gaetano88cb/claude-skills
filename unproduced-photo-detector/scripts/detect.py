@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Match RAW photos with their exported images, entirely on this computer.
 
-Usage: detect.py FOLDER [--lang en|it] [--save | -o report.html] [--no-names] [--no-metadata]
+Usage: detect.py FOLDER [--lang en|it] [--save] [-o FILE_OR_FOLDER] [--no-names] [--no-metadata]
+       detect.py FOLDER --clean
 
 Prints the counts and the tables, and writes nothing unless asked: --save adds a
-self-contained HTML report to the folder. --no-names prints only the counts, so that
+self-contained HTML report to the folder, with date and time in its name, and never
+replaces a file. --clean deletes the earlier reports and keeps the latest. --no-names prints only the counts, so that
 no file name leaves the computer when an assistant reads the output. Photos are only ever opened for reading, and pixels are never decoded.
 Standard library only.
 """
@@ -24,7 +26,9 @@ mef mos mrw nef nrw orf ori pef ptx pxn raf raw rw2 rwl rwz sr2 srf srw x3f""".s
 IMAGE = set("""jpg jpeg jpe jfif png tif tiff webp heic heif hif avif jxl jp2 psd psb
 bmp""".split())
 SKIP_DIRS = {"@eadir", "#recycle", "$recycle.bin", "system volume information"}
-REPORT_NAME = "unproduced-photos.html"
+REPORT_NAME = "unproduced-photos_%Y-%m-%d_%H-%M-%S.html"
+# Also the name without a date, used by the first version.
+REPORT = re.compile(r"unproduced-photos(_\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d)?\.html")
 MAX_ROWS = 100  # per printed table: an assistant cuts longer output without saying so
 
 # Names a DNG gets when it is made from another RAW of the same shot.
@@ -505,6 +509,31 @@ b.textContent=b.dataset.done}
 """
 
 
+def now():
+    return datetime.now()
+
+
+def reports(folder):
+    """The saved reports directly in this folder, oldest first."""
+    found = [name for name in os.listdir(folder) if REPORT.fullmatch(name)
+             and os.path.isfile(os.path.join(folder, name))]
+    return sorted(found, key=lambda name: REPORT.fullmatch(name).group(1) or "")
+
+
+def clean(folder):
+    """Delete every saved report but the latest."""
+    found = reports(folder)
+    deleted = 0
+    for name in found[:-1]:
+        try:
+            os.remove(os.path.join(folder, name))
+            deleted += 1
+        except OSError:
+            pass  # counted below
+    return {"deleted": deleted, "not_deleted": max(0, len(found) - 1 - deleted),
+            "kept": found[-1] if found else None}
+
+
 def human(size):
     for unit in ("B", "KB", "MB"):
         if size < 1000:
@@ -603,7 +632,7 @@ def render(root, result, lang):
         body.append(f'<details><summary>{e(t["problems"])} ({len(result["problems"])})</summary><table>'
                     + "".join(f"<tr><td>{e(str(p))}</td></tr>" for p in result["problems"])
                     + "</table></details>")
-    foot = t["foot"].format(d=datetime.now().strftime("%Y-%m-%d %H:%M"))
+    foot = t["foot"].format(d=now().strftime("%Y-%m-%d %H:%M"))
     return (f'<!doctype html><html lang="{lang}"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width,initial-scale=1">'
             # The browser itself blocks any request this page could make.
@@ -643,9 +672,11 @@ def markdown(result, lang):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("folder")
-    parser.add_argument("-o", "--output", help="save the HTML report to this file")
+    parser.add_argument("-o", "--output", help="save the report to this file, or in this folder")
     parser.add_argument("--save", action="store_true",
-                        help=f"save the HTML report as {REPORT_NAME} in the folder")
+                        help="save the HTML report in the folder, with date and time in its name")
+    parser.add_argument("--clean", action="store_true",
+                        help="only delete the earlier reports, keeping the latest")
     parser.add_argument("--lang", choices=sorted(TEXT), default="en")
     parser.add_argument("--no-metadata", action="store_true", help="compare names only")
     parser.add_argument("--no-names", action="store_true", help="print only the counts")
@@ -655,12 +686,18 @@ def main(argv=None):
     root = os.path.abspath(os.path.expanduser(args.folder))
     if not os.path.isdir(root):
         sys.exit("ERROR: folder not found")
+    target = os.path.abspath(os.path.expanduser(args.output or root))
+    if args.clean:
+        if not os.path.isdir(target):
+            sys.exit("ERROR: with --clean, -o must be a folder")
+        print(json.dumps(clean(target), indent=2))
+        return
     result = analyse(root, not args.no_metadata)
     output = None
     if args.save or args.output:
-        output = os.path.abspath(os.path.expanduser(args.output or os.path.join(root, REPORT_NAME)))
+        output = os.path.join(target, now().strftime(REPORT_NAME)) if os.path.isdir(target) else target
         try:
-            with open(output, "w", encoding="utf-8", errors="replace") as f:
+            with open(output, "x", encoding="utf-8", errors="replace") as f:
                 f.write(render(root, result, args.lang))
         except OSError as error:
             sys.exit(f"ERROR: cannot write the report ({error.strerror}). Choose another place with -o.")
@@ -679,6 +716,8 @@ def main(argv=None):
     }
     if output:
         counts["report"] = output
+        counts["earlier_reports"] = len(
+            [n for n in reports(os.path.dirname(output)) if n != os.path.basename(output)])
     print(json.dumps(counts, indent=2))
     if not args.no_names:
         markdown(result, args.lang)

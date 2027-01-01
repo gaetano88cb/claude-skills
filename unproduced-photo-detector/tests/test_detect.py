@@ -5,7 +5,9 @@ import sys
 import tempfile
 import unicodedata
 import unittest
+from datetime import datetime
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "scripts")]
@@ -205,12 +207,63 @@ class Output(Base):
         self.assertNotIn("SecretPlace", printed)
         self.assertEqual(json.loads(printed)["never_produced"], 1)
 
-    def test_save_writes_the_report_in_the_folder(self):
+    def reports(self):
+        return sorted(p.name for p in self.root.glob("*.html"))
+
+    def save(self, moment, *args):
+        with mock.patch.object(detect, "now", return_value=datetime.fromisoformat(moment)):
+            return json.loads(self.run_main("--save", "--no-names", *args))
+
+    def test_save_puts_date_and_time_in_the_file_name(self):
         raw(self.root / "IMG_0001.CR3")
-        printed = self.run_main("--save", "--no-names")
-        self.assertEqual(Path(json.loads(printed)["report"]).name, detect.REPORT_NAME)
-        page = (self.root / detect.REPORT_NAME).read_text(encoding="utf-8")
+        counts = self.save("2027-01-01 16:19:05")
+        name = "unproduced-photos_2027-01-01_16-19-05.html"
+        self.assertEqual(Path(counts["report"]).name, name)
+        self.assertEqual(counts["earlier_reports"], 0)
+        page = (self.root / name).read_text(encoding="utf-8")
         self.assertIn("IMG_0001.CR3", page)
+        self.assertIn("2027-01-01 16:19", page)
+
+    def test_later_runs_keep_earlier_reports_and_count_them(self):
+        write(self.root / "unproduced-photos.html", b"from an older version")
+        self.assertEqual(self.save("2027-01-01 16:19:05")["earlier_reports"], 1)
+        self.assertEqual(self.save("2027-01-02 09:00:00")["earlier_reports"], 2)
+        self.assertEqual(len(self.reports()), 3)
+
+    def test_an_existing_file_is_never_overwritten(self):
+        write(self.root / "mine.html", b"mine")
+        with self.assertRaises(SystemExit):
+            self.run_main("-o", str(self.root / "mine.html"))
+        self.assertEqual((self.root / "mine.html").read_bytes(), b"mine")
+
+    def test_output_can_be_another_folder(self):
+        other = self.root / "reports"
+        other.mkdir()
+        self.save("2027-01-01 16:19:05", "-o", str(other))
+        self.assertEqual(self.reports(), [])
+        self.assertEqual(self.save("2027-01-02 09:00:00", "-o", str(other))["earlier_reports"], 1)
+
+    def test_clean_keeps_the_latest_report_and_every_other_file(self):
+        others = ["unproduced-photos-notes.html", "unproduced-photos_mine.html", "album.html"]
+        for name in others + ["unproduced-photos.html", "sub/unproduced-photos.html"]:
+            write(self.root / name, b"x")
+        raw(self.root / "IMG_0001.CR3")
+        self.save("2027-01-01 16:19:05")
+        self.save("2027-01-02 09:00:00")
+        printed = json.loads(self.run_main("--clean"))
+        self.assertEqual((printed["deleted"], printed["not_deleted"]), (2, 0))
+        self.assertEqual(self.reports(),
+                         sorted(others + ["unproduced-photos_2027-01-02_09-00-00.html"]))
+        self.assertTrue((self.root / "sub/unproduced-photos.html").exists())
+        self.assertTrue((self.root / "IMG_0001.CR3").exists())
+        self.assertEqual(json.loads(self.run_main("--clean"))["deleted"], 0)
+
+    def test_clean_reports_what_it_could_not_delete(self):
+        for name in ("unproduced-photos.html", "unproduced-photos_2027-01-02_09-00-00.html"):
+            write(self.root / name, b"x")
+        with mock.patch("os.remove", side_effect=PermissionError):
+            printed = json.loads(self.run_main("--clean"))
+        self.assertEqual((printed["deleted"], printed["not_deleted"]), (0, 1))
 
     def test_long_tables_are_cut_and_say_so(self):
         for n in range(detect.MAX_ROWS + 5):
@@ -223,7 +276,7 @@ class Output(Base):
     def test_report_is_offline_and_escaped(self):
         raw(self.root / "a&b <x> 01.CR3")
         self.run_main("--save", "--lang", "it")
-        page = (self.root / detect.REPORT_NAME).read_text(encoding="utf-8")
+        page = (self.root / self.reports()[0]).read_text(encoding="utf-8")
         self.assertNotRegex(page, r"https?://|src=|@import|url\(")
         self.assertIn("default-src 'none'", page)
         self.assertNotIn("<x>", page)
