@@ -161,6 +161,10 @@ class SkillFile(unittest.TestCase):
         example = re.search(r"ledger\.py add '(.+)'", self.text).group(1)
         self.assertEqual(run("add", example)[0], 0)
 
+    def test_descriptions_are_not_translated(self):
+        self.assertIn("never\ntranslated", self.text)
+        self.assertNotIn("translate\nthe description", self.text)
+
 
 if __name__ == "__main__":
     unittest.main()

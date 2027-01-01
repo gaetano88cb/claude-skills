@@ -3,7 +3,7 @@
 Keeps track of the payments you make on behalf of other people. Tell Claude what you paid and for whom, in English or Italian, and it adds a row to a Google Sheet in your Drive.
 
 ## The sheet
-On first use the skill creates a folder called `paid-for-others` in your Drive, with a Google Sheet of the same name inside. Everything in the sheet is in English.
+On first use the skill creates a folder called `paid-for-others` in your Drive, with a Google Sheet of the same name inside. Tab names and column headers are in English; each description stays in the language you used.
 
 | Tab | What it holds |
 |---|---|

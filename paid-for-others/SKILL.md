@@ -13,8 +13,9 @@ A ledger of what the user paid for other people. It lives in one Google Sheet,
   all people in G1. It is all formulas, so it follows every change in Payments,
   including those made by hand. Never write in it.
 
-Reply in the user's language. Everything written in the sheet is in English: translate
-the description, and keep names of people, shops and products as they are.
+Reply in the user's language, and write each description in that same language, never
+translated: "bolletta della luce" stays "Bolletta della luce". The tab names and column
+headers are always in English, because the formulas and the script rely on them.
 
 This needs the Google Drive and Google Sheets connectors. If one is missing, say which
 one to connect and stop: a ledger kept anywhere else would split the records in two.
@@ -41,7 +42,7 @@ Work out the four fields from what the user said:
 | Date | The day it was paid. Today if they don't say. Turn "yesterday" or "last Friday" into a date |
 | Person | Who it was paid **for**, not the shop or company that got the money |
 | Amount | In euros, more than zero. Read `1.250,50` as 1250.50 |
-| Description | A few words: "Electricity bill", "Train ticket to Rome" |
+| Description | A few words, in the language the user is speaking: "Electricity bill", "Biglietto del treno per Roma" |
 
 If the person, amount or description is missing, ask for everything missing in one
 question. Never fill it in yourself. For another currency, ask how many euros were
