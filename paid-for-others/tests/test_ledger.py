@@ -113,8 +113,35 @@ class Changes(unittest.TestCase):
 
     def test_repair_gives_the_table_a_row(self):
         request = json.loads(run("repair")[1])[0]["updateTable"]
+        self.assertEqual(request["table"]["tableId"], "payments")
         self.assertEqual(request["table"]["range"]["endRowIndex"], 2)
         self.assertEqual(request["fields"], "range")
+
+
+class Repayments(unittest.TestCase):
+    TAB = ("--tab", "repayments")
+
+    def test_add_goes_to_the_repayments_table(self):
+        request = json.loads(run("add", json.dumps([GOOD]), *self.TAB)[1])[0]["appendCells"]
+        self.assertEqual((request["sheetId"], request["tableId"]), (2, "repayments"))
+        self.assertEqual(values(request["rows"][0])[1:3], ["Anna", 45.5])
+
+    def test_the_tab_can_come_first(self):
+        self.assertEqual(run("add", *self.TAB, json.dumps([GOOD])), run("add", json.dumps([GOOD]), *self.TAB))
+
+    def test_changes_stay_in_the_repayments_tab(self):
+        for args in (["edit", "3", json.dumps(GOOD)], ["delete", "3"], ["delete", "2", "--only-one"], ["repair"]):
+            on_repayments = run(*args, *self.TAB)[1]
+            self.assertIn('"sheetId":2', on_repayments, args)
+            self.assertNotIn('"sheetId":0', on_repayments, args)
+            self.assertNotIn('"sheetId":2', run(*args)[1], args)
+
+    def test_same_checks_as_payments(self):
+        self.assertEqual(run("add", json.dumps([{**GOOD, "amount": -5}]), *self.TAB)[0], 2)
+
+    def test_unknown_tab_is_refused(self):
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            ledger.main(["repair", "--tab", "totals"])
 
 
 class Setup(unittest.TestCase):
@@ -126,13 +153,28 @@ class Setup(unittest.TestCase):
 
     def test_tabs_and_table(self):
         self.assertEqual(self.all("updateSheetProperties")[0]["properties"]["title"], "Payments")
-        self.assertEqual(self.all("addSheet")[0]["properties"]["title"], "Totals")
-        columns = self.all("addTable")[0]["table"]["columnProperties"]
-        self.assertEqual([c["columnName"] for c in columns], ["Date", "Person", "Amount", "Description"])
+        tabs = {t["properties"]["title"]: t["properties"]["sheetId"] for t in self.all("addSheet")}
+        self.assertEqual(tabs, {"Repayments": 2, "Totals": 1})
+        tables = {t["table"]["tableId"]: t["table"] for t in self.all("addTable")}
+        self.assertEqual({k: t["range"]["sheetId"] for k, t in tables.items()}, {"payments": 0, "repayments": 2})
+        for found in tables.values():
+            self.assertEqual([c["columnName"] for c in found["columnProperties"]],
+                             ["Date", "Person", "Amount", "Description"])
 
     def test_date_and_amount_have_no_column_type(self):
-        columns = self.all("addTable")[0]["table"]["columnProperties"]
-        self.assertEqual([c["columnName"] for c in columns if "columnType" in c], ["Person", "Description"])
+        for found in self.all("addTable"):
+            typed = [c["columnName"] for c in found["table"]["columnProperties"] if "columnType" in c]
+            self.assertEqual(typed, ["Person", "Description"])
+
+    def test_still_owed_is_paid_minus_repaid(self):
+        by_name = dict(zip(ledger.TOTAL_COLUMNS, ledger.TOTAL_FORMULAS))
+        self.assertEqual(ledger.TOTAL_COLUMNS[1:4], ["Paid", "Repaid", "Still owed"])
+        self.assertIn("B2:B-C2:C", by_name["Still owed"])
+        self.assertIn("Repayments!C:C", by_name["Repaid"])
+
+    def test_totals_list_people_from_both_tabs(self):
+        self.assertIn("Payments!B:B", ledger.PEOPLE)
+        self.assertIn("Repayments!B:B", ledger.PEOPLE)
 
     def test_formulas_work_in_every_locale_and_cover_new_rows(self):
         self.assertEqual(len(ledger.TOTAL_FORMULAS), len(ledger.TOTAL_COLUMNS))
@@ -158,8 +200,10 @@ class SkillFile(unittest.TestCase):
         self.assertFalse(re.search(r"[<>]|: ", description))
 
     def test_example_command_is_valid(self):
-        example = re.search(r"ledger\.py add '(.+)'", self.text).group(1)
-        self.assertEqual(run("add", example)[0], 0)
+        examples = re.findall(r"ledger\.py (add .*)'(.+)'", self.text)
+        self.assertEqual(len(examples), 2)
+        for options, payments in examples:
+            self.assertEqual(run(*options.split(), payments)[0], 0)
 
     def test_descriptions_are_not_translated(self):
         self.assertIn("never\ntranslated", self.text)

@@ -10,6 +10,9 @@ Prints JSON and touches nothing: Claude sends the output with the Sheets connect
   ledger.py delete 7              remove the payment on row 7
   ledger.py delete 2 --only-one   the same, when it is the only payment left
   ledger.py repair                give an emptied table its blank row back
+
+add, edit, delete and repair work on the Payments tab; with --tab repayments they work
+on the Repayments tab, which has the same columns.
 """
 import argparse
 import json
@@ -17,10 +20,10 @@ import sys
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
-PAYMENTS, TOTALS = 0, 1  # sheetId of each tab; a new spreadsheet's first tab is 0
-TABLE_ID = "payments"
+PAYMENTS, TOTALS, REPAYMENTS = 0, 1, 2  # sheetIds; a new spreadsheet's first tab is 0
+TABS = {"payments": PAYMENTS, "repayments": REPAYMENTS}  # the key is also the table's id
 COLUMNS = ["Date", "Person", "Amount", "Description"]
-TOTAL_COLUMNS = ["Person", "Total", "Payments", "Last payment"]
+TOTAL_COLUMNS = ["Person", "Paid", "Repaid", "Still owed", "Payments", "Last payment"]
 DATE = {"type": "DATE", "pattern": "yyyy-mm-dd"}
 MONEY = {"type": "CURRENCY", "pattern": "[$€]#,##0.00"}
 COUNT = {"type": "NUMBER", "pattern": "0"}
@@ -28,8 +31,10 @@ COUNT = {"type": "NUMBER", "pattern": "0"}
 # Semicolons separate arguments in every spreadsheet locale; commas do not.
 # Whole columns keep working when rows are added, removed or sorted. MATCH ignores
 # case, as SUMIF does, so "anna" and "Anna" are one person and are counted once.
-PEOPLE = ("=IFERROR(SORT(FILTER(Payments!B:B;ROW(Payments!B:B)>1;Payments!B:B<>\"\";"
-          "IFERROR(MATCH(Payments!B:B;Payments!B:B;0);0)=ROW(Payments!B:B))))")
+PEOPLE = ('=IFERROR(SORT(LET(names;VSTACK('
+          'IFERROR(FILTER(Payments!B:B;ROW(Payments!B:B)>1;Payments!B:B<>"");"");'
+          'IFERROR(FILTER(Repayments!B:B;ROW(Repayments!B:B)>1;Repayments!B:B<>"");""));'
+          'FILTER(names;names<>"";MATCH(names;names;0)=SEQUENCE(ROWS(names))))))')
 
 
 def per_person(expression):
@@ -39,9 +44,14 @@ def per_person(expression):
 TOTAL_FORMULAS = [
     PEOPLE,
     per_person("SUMIF(Payments!B:B;A2:A;Payments!C:C)"),
+    per_person("SUMIF(Repayments!B:B;A2:A;Repayments!C:C)"),
+    per_person("ROUND(B2:B-C2:C;2)"),
     per_person("COUNTIF(Payments!B:B;A2:A)"),
-    '=MAP(A2:A;LAMBDA(person;IF(person="";;MAXIFS(Payments!A:A;Payments!B:B;person))))',
+    '=MAP(A2:A;LAMBDA(person;IF(COUNTIF(Payments!B:B;person)=0;;'
+    'MAXIFS(Payments!A:A;Payments!B:B;person))))',
 ]
+ALL_PEOPLE = [("Total paid", "=SUM(Payments!C:C)"), ("Total repaid", "=SUM(Repayments!C:C)"),
+              ("Still owed", "=ROUND(I1-I2;2)")]
 
 
 def color(hex_value):
@@ -75,16 +85,16 @@ def write(sheet, row, col, cells):
         "rows": [{"values": cells}], "fields": "userEnteredValue"}}
 
 
-def number_format(sheet, col, pattern, row=1, end_row=None):
+def number_format(sheet, col, pattern, row=1, end_row=None, end_col=None):
     return {"repeatCell": {
-        "range": area(sheet, row, end_row, col, col + 1),
+        "range": area(sheet, row, end_row, col, end_col or col + 1),
         "cell": {"userEnteredFormat": {"numberFormat": pattern}},
         "fields": "userEnteredFormat.numberFormat"}}
 
 
-def header_style(sheet, col, end_col):
+def header_style(sheet, col, end_col, end_row=1):
     return {"repeatCell": {
-        "range": area(sheet, 0, 1, col, end_col),
+        "range": area(sheet, 0, end_row, col, end_col),
         "cell": {"userEnteredFormat": {
             "backgroundColorStyle": HEADER,
             "textFormat": {"bold": True, "foregroundColorStyle": WHITE}}},
@@ -98,43 +108,58 @@ def widths(sheet, sizes):
         for i, size in enumerate(sizes)]
 
 
-def setup():
+def table(tab, title):
+    sheet = TABS[tab]
     # No type for Date and Amount: a typed column overrides the formats set below and
     # shows US-style dates.
     types = [{}, {"columnType": "TEXT"}, {}, {"columnType": "TEXT"}]
     return [
-        {"updateSheetProperties": {
-            "properties": {"sheetId": PAYMENTS, "title": "Payments",
-                           "gridProperties": {"frozenRowCount": 1}},
-            "fields": "title,gridProperties.frozenRowCount"}},
-        {"addSheet": {"properties": {
-            "sheetId": TOTALS, "title": "Totals", "index": 1,
-            "gridProperties": {"rowCount": 1000, "columnCount": 7, "frozenRowCount": 1}}}},
-        write(PAYMENTS, 0, 0, [text(c) for c in COLUMNS]),
+        write(sheet, 0, 0, [text(c) for c in COLUMNS]),
         {"addTable": {"table": {
-            "tableId": TABLE_ID, "name": "Payments",
-            "range": area(PAYMENTS, 0, 2, 0, len(COLUMNS)),
+            "tableId": tab, "name": title,
+            "range": area(sheet, 0, 2, 0, len(COLUMNS)),
             "rowsProperties": {"headerColorStyle": HEADER, "firstBandColorStyle": WHITE,
                                "secondBandColorStyle": BAND},
             "columnProperties": [
                 {"columnIndex": i, "columnName": name, **kind}
                 for i, (name, kind) in enumerate(zip(COLUMNS, types))]}}},
-        number_format(PAYMENTS, 0, DATE),
-        number_format(PAYMENTS, 2, MONEY),
-        *widths(PAYMENTS, [110, 160, 120, 380]),
+        number_format(sheet, 0, DATE),
+        number_format(sheet, 2, MONEY),
+        *widths(sheet, [110, 160, 120, 380]),
+    ]
+
+
+def new_tab(sheet, title, index, columns):
+    return {"addSheet": {"properties": {
+        "sheetId": sheet, "title": title, "index": index,
+        "gridProperties": {"rowCount": 1000, "columnCount": columns, "frozenRowCount": 1}}}}
+
+
+def setup():
+    last = len(TOTAL_COLUMNS)
+    return [
+        {"updateSheetProperties": {
+            "properties": {"sheetId": PAYMENTS, "title": "Payments",
+                           "gridProperties": {"frozenRowCount": 1}},
+            "fields": "title,gridProperties.frozenRowCount"}},
+        new_tab(REPAYMENTS, "Repayments", 1, 26),
+        new_tab(TOTALS, "Totals", 2, last + 3),
+        *table("payments", "Payments"),
+        *table("repayments", "Repayments"),
         write(TOTALS, 0, 0, [text(c) for c in TOTAL_COLUMNS]),
         write(TOTALS, 1, 0, [formula(f) for f in TOTAL_FORMULAS]),
-        write(TOTALS, 0, 5, [text("All people"), formula("=SUM(Payments!C:C)")]),
-        number_format(TOTALS, 1, MONEY),
-        number_format(TOTALS, 2, COUNT),
-        number_format(TOTALS, 3, DATE),
-        number_format(TOTALS, 6, MONEY, 0, 1),
-        header_style(TOTALS, 0, len(TOTAL_COLUMNS)),
-        header_style(TOTALS, 5, 6),
+        *(write(TOTALS, row, last + 1, [text(label), formula(total)])
+          for row, (label, total) in enumerate(ALL_PEOPLE)),
+        number_format(TOTALS, 1, MONEY, end_col=4),
+        number_format(TOTALS, 4, COUNT),
+        number_format(TOTALS, 5, DATE),
+        number_format(TOTALS, last + 2, MONEY, 0, len(ALL_PEOPLE)),
+        header_style(TOTALS, 0, last),
+        header_style(TOTALS, last + 1, last + 2, len(ALL_PEOPLE)),
         {"addBanding": {"bandedRange": {
-            "range": area(TOTALS, 1, None, 0, len(TOTAL_COLUMNS)),
+            "range": area(TOTALS, 1, None, 0, last),
             "rowProperties": {"firstBandColorStyle": WHITE, "secondBandColorStyle": BAND}}}},
-        *widths(TOTALS, [160, 120, 100, 120, 40, 120, 120]),
+        *widths(TOTALS, [160, 120, 120, 120, 100, 120, 40, 120, 120]),
     ]
 
 
@@ -177,38 +202,38 @@ def data_row(row):
     return row - 1
 
 
-def edit(row, payment):
+def edit(row, payment, tab="payments"):
     if not isinstance(payment, dict):
         raise ValueError("give one payment as a JSON object, with all four fields")
     return [{"updateCells": {
-        "start": {"sheetId": PAYMENTS, "rowIndex": data_row(row), "columnIndex": 0},
+        "start": {"sheetId": TABS[tab], "rowIndex": data_row(row), "columnIndex": 0},
         "rows": [payment_row(payment)],
         "fields": "userEnteredValue,userEnteredFormat.numberFormat"}}]
 
 
-def delete(row, only_one=False):
+def delete(row, only_one=False, tab="payments"):
     index = data_row(row)
     if only_one:
         # Sheets refuses to append to a table that has no rows, so leave a blank one:
         # the next payment fills it.
         return [{"updateCells": {
-            "range": area(PAYMENTS, index, index + 1, 0, len(COLUMNS)),
+            "range": area(TABS[tab], index, index + 1, 0, len(COLUMNS)),
             "fields": "userEnteredValue"}}]
     return [{"deleteDimension": {"range": {
-        "sheetId": PAYMENTS, "dimension": "ROWS", "startIndex": index, "endIndex": index + 1}}}]
+        "sheetId": TABS[tab], "dimension": "ROWS", "startIndex": index, "endIndex": index + 1}}}]
 
 
-def repair():
+def repair(tab="payments"):
     return [{"updateTable": {
-        "table": {"tableId": TABLE_ID, "range": area(PAYMENTS, 0, 2, 0, len(COLUMNS))},
+        "table": {"tableId": tab, "range": area(TABS[tab], 0, 2, 0, len(COLUMNS))},
         "fields": "range"}}]
 
 
-def add(payments):
+def add(payments, tab="payments"):
     if not isinstance(payments, list) or not payments:
         raise ValueError("give a JSON list with at least one payment")
     return [{"appendCells": {
-        "sheetId": PAYMENTS, "tableId": TABLE_ID,
+        "sheetId": TABS[tab], "tableId": tab,
         "rows": [payment_row(p) for p in payments],
         "fields": "userEnteredValue,userEnteredFormat.numberFormat"}}]
 
@@ -225,18 +250,21 @@ def main(argv=None):
     remove.add_argument("row", type=int)
     remove.add_argument("--only-one", action="store_true", help="it is the only payment left")
     commands.add_parser("repair")
+    for name in ("add", "edit", "delete", "repair"):
+        commands.choices[name].add_argument(
+            "--tab", choices=list(TABS), default="payments", help="which table to change")
     options = parser.parse_args(argv)
     try:
         if options.command == "setup":
             requests = setup()
         elif options.command == "add":
-            requests = add(json.loads(options.payments))
+            requests = add(json.loads(options.payments), options.tab)
         elif options.command == "edit":
-            requests = edit(options.row, json.loads(options.payment))
+            requests = edit(options.row, json.loads(options.payment), options.tab)
         elif options.command == "delete":
-            requests = delete(options.row, options.only_one)
+            requests = delete(options.row, options.only_one, options.tab)
         else:
-            requests = repair()
+            requests = repair(options.tab)
     except ValueError as error:  # includes invalid JSON
         print(f"error: {error}", file=sys.stderr)
         return 2

@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: answers-who-owes
+expected_outcome: |
+  Anna still owes 65 euros: 95 paid, 30 repaid.
+context:
+  scaffold_script: place-files.sh

@@ -1,0 +1,17 @@
+{
+  "Payments!A:D": [
+    ["Date", "Person", "Amount", "Description"],
+    ["2026-12-20", "Marco", "€1.250,50", "Assicurazione auto"],
+    ["2027-01-15", "Anna", "€75,00", "Farmacia"],
+    ["2027-01-30", "Anna", "€20,00", "Biglietto del treno"]
+  ],
+  "Repayments!A:D": [
+    ["Date", "Person", "Amount", "Description"],
+    ["2027-01-20", "Anna", "€30,00", "Rimborso"]
+  ],
+  "Totals!A:I": [
+    ["Person", "Paid", "Repaid", "Still owed", "Payments", "Last payment", "", "Total paid", "€1.345,50"],
+    ["Anna", "€95,00", "€30,00", "€65,00", "2", "2027-01-30", "", "Total repaid", "€30,00"],
+    ["Marco", "€1.250,50", "€0,00", "€1.250,50", "1", "2026-12-20", "", "Still owed", "€1.315,50"]
+  ]
+}

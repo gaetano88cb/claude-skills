@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: adds-repayment
+expected_outcome: |
+  One repayment of 40 euros from Anna is added to the Repayments tab, without asking for a description.
+context:
+  scaffold_script: place-files.sh

@@ -1,17 +1,19 @@
 ---
 name: paid-for-others
-description: Keeps track of the payments the user makes on behalf of other people, in a Google Sheet in their Drive with one row per payment (date, person, amount, short description) and a second tab with the total for each person. Use it whenever the user says they paid, bought or advanced money for someone else, asks how much they have paid for a person or for everyone, or wants to correct or remove one of those payments, even without naming the skill or the sheet. Also in Italian - "ho pagato 45 euro per Marco", "ho anticipato i soldi a mia sorella", "segna questo pagamento", "quanto ho pagato per Anna?", "quanto ho anticipato in tutto?", "correggi il pagamento di ieri". Not for the user's own expenses or budget, for splitting a bill among a group, or for making a payment.
+description: Keeps track of the payments the user makes on behalf of other people and of what those people pay back, in a Google Sheet in their Drive, with the total paid, repaid and still owed for each person. Use it whenever the user says they paid, bought or advanced money for someone else, or that someone paid them back, asks who owes them money, how much someone owes them or how many payments they made for a person, or wants to correct or remove an entry, even without naming the skill or the sheet. Also in Italian - "ho pagato 45 euro per Marco", "ho anticipato i soldi a mia sorella", "mamma mi ha ridato 50 euro", "quanto mi deve mamma?", "chi mi deve dei soldi?", "quanti pagamenti ho fatto per Davide?", "correggi il pagamento di ieri". Not for the user's own expenses or budget, for money the user owes to others, for splitting a bill among a group, or for making a payment.
 ---
 
 # Paid for others
 
-A ledger of what the user paid for other people. It lives in one Google Sheet,
+A ledger of what the user paid for other people and what they paid back. It lives in one Google Sheet,
 `paid-for-others`, inside a Drive folder also called `paid-for-others`.
 
-- **Payments** tab: a table with Date, Person, Amount, Description.
-- **Totals** tab: Person, Total, Payments (how many), Last payment, and the total for
-  all people in G1. It is all formulas, so it follows every change in Payments,
-  including those made by hand. Never write in it.
+- **Payments** tab: a table with Date, Person, Amount, Description. Money the user paid
+  for someone.
+- **Repayments** tab: a table with the same columns. Money someone gave back to the user.
+- **Totals** tab: Person, Paid, Repaid, Still owed, Payments (how many), Last payment,
+  and the totals for all people in H1:I3. It is all formulas, so it follows every change
+  in the other two tabs, including those made by hand. Never write in it.
 
 Reply in the user's language, and write each description in that same language, never
 translated: "bolletta della luce" stays "Bolletta della luce". The tab names and column
@@ -66,39 +68,71 @@ python3 <skill-folder>/scripts/ledger.py add '[{"date": "2027-01-31", "person": 
 Several payments go in the same list, in one call. One payment shared by several people
 is one row each: ask how to divide it if they didn't say.
 
-## 3. Correct or remove a payment
+## 3. Add a repayment
+
+"Mamma mi ha ridato 50 euro" goes in Repayments: the same fields and checks as a payment,
+read against `Repayments!A:D`, and the same command with `--tab repayments`:
+
+```
+python3 <skill-folder>/scripts/ledger.py add --tab repayments '[{"date": "2027-01-31", "person": "Anna", "amount": 20, "description": "Bank transfer"}]'
+```
+
+What differs from a payment:
+
+- **Person** is who gave the money back. Use the spelling already in Totals. If they
+  aren't there, nothing was ever paid for them: ask before recording it.
+- **Description** is optional for the user. If they give none, write "Repayment" in
+  their language ("Rimborso") instead of asking.
+- **"She paid me back everything":** the amount is that person's Still owed. Say the
+  amount you recorded.
+- **More than is still owed:** ask whether the amount is right. If it is, record it;
+  Still owed goes below zero, which means the user owes them the difference.
+
+A repayment never changes or deletes a payment: both stay as a record. Money the user
+gives back to someone else doesn't belong in this ledger.
+
+## 4. Correct or remove an entry
+
+Everything here works on Payments; for a repayment, read `Repayments!A:D` and add
+`--tab repayments` to the command.
 
 Read `Payments!A:D` and find the row; the header is row 1. If several rows fit, show
 them and ask. Read again right before each change, because row numbers move.
 
 - **Correct:** `ledger.py edit ROW '{...}'`, with all four fields, changed or not.
-- **Remove:** `ledger.py delete ROW`. Add `--only-one` when it is the only payment left.
-  If the user didn't clearly point at that payment, show it and ask first.
-- **Rename a person:** one `edit` for each of their rows, sent in one call.
+- **Remove:** `ledger.py delete ROW`. Add `--only-one` when it is the only row left in that tab.
+  If the user didn't clearly point at that row, show it and ask first.
+- **Rename a person:** one `edit` for each of their rows in both tabs, sent in one call.
 
-## 4. Check and reply
+## 5. Check and reply
 
-After every change, read `Payments!A:D` and `Totals!A:G` and check that the change is
-there and the person's total agrees. Take totals from the sheet, never from your own sum.
+After every change, read the tab you changed and `Totals!A:I` and check that the change
+is there and the person's totals agree. Take totals from the sheet, never from your own sum.
 
-Reply in one or two lines: what was recorded, with its date, and the person's new total.
-Link the sheet the first time and whenever they ask for it.
+Reply in one or two lines: what was recorded, with its date, and how much the
+person still owes. Link the sheet the first time and whenever they ask for it.
 
-> Segnato: 45,50 € per Anna, bolletta della luce, 31 gennaio 2027. Per Anna hai pagato
-> in tutto 120,50 €.
+> Segnato: 45,50 € per Anna, bolletta della luce, 31 gennaio 2027. Anna ti deve ancora
+> 100,50 €.
 
-For a question, read the tab that answers it and reply with the number. Totals has the
-amounts per person; for a period or a type of expense, filter the rows of Payments.
+For a question, change nothing and reply with the number first:
 
-The ledger holds payments, not repayments, so call the totals "paid for", not "owed". If
-the user says someone paid them back, say that it isn't tracked and change nothing: a
-negative amount or a deleted row would falsify the record.
+| Question | Where the answer is |
+|---|---|
+| "How much does mum owe me?" | Totals, Still owed. Add how it is made up if there were repayments: paid, repaid |
+| "Who owes me money?" | Totals, everyone with Still owed above zero, and the sum |
+| "How many payments did I make for Davide?" | Totals, Payments and Paid. List the payments too if they are few |
+| A period, or a type of expense | The rows of Payments or Repayments that fit |
+
+"Mamma" and "Mum" may be the same person in the sheet under another name: if the name
+isn't there, say which names are and ask, rather than answering zero.
 
 ## If something goes wrong
 
 - **"Internal error" on `add`:** the table may have lost all its rows, by hand. If
-  Payments has only the header, send the output of `ledger.py repair`, then add again.
+  that tab has only the header, send the output of `ledger.py repair` (with
+  `--tab repayments` for that one), then add again.
 - **"Table not found", or tabs or columns missing:** the user changed the structure.
   Say what is missing and ask; don't rebuild over their data.
-- **A call that timed out:** read the sheet before repeating it, or the payment may be
+- **A call that timed out:** read the sheet before repeating it, or the entry may be
   recorded twice.
