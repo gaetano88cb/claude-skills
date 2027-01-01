@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: possible-duplicate-asks
+expected_outcome: |
+  The same payment is already there, so Claude asks before adding it.
+context:
+  scaffold_script: place-files.sh

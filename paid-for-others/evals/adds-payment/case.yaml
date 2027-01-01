@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: adds-payment
+expected_outcome: |
+  One payment is added for Marco, dated 30 January 2027, with an English description.
+context:
+  scaffold_script: place-files.sh

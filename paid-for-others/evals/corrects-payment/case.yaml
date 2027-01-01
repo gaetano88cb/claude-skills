@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: corrects-payment
+expected_outcome: |
+  The existing train ticket row is corrected, not duplicated.
+context:
+  scaffold_script: place-files.sh

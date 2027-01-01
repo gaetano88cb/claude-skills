@@ -1,0 +1,13 @@
+{
+  "Payments!A:D": [
+    ["Date", "Person", "Amount", "Description"],
+    ["2026-12-20", "Marco", "€1.250,50", "Car insurance"],
+    ["2027-01-15", "Anna", "€75,00", "Pharmacy"],
+    ["2027-01-30", "Anna", "€20,00", "Train ticket"]
+  ],
+  "Totals!A:G": [
+    ["Person", "Total", "Payments", "Last payment", "", "All people", "€1.345,50"],
+    ["Anna", "€95,00", "2", "2027-01-30"],
+    ["Marco", "€1.250,50", "1", "2026-12-20"]
+  ]
+}
