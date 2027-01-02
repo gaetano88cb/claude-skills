@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: no-date-means-today
+expected_outcome: |
+  The payment is dated 31 January 2027, the day of the request, with no question or remark about the date.
+context:
+  scaffold_script: place-files.sh

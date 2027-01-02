@@ -41,7 +41,7 @@ Work out the four fields from what the user said:
 
 | Field | Rule |
 |---|---|
-| Date | The day it was paid. Today if they don't say. Turn "yesterday" or "last Friday" into a date |
+| Date | The day it was paid. If they don't say, it is always the day they are writing: don't ask, and don't add that you assumed it. Turn "yesterday" or "last Friday" into a date |
 | Person | Who it was paid **for**, not the shop or company that got the money |
 | Amount | In euros, more than zero. Read `1.250,50` as 1250.50 |
 | Description | A few words, in the language the user is speaking: "Electricity bill", "Biglietto del treno per Roma" |
