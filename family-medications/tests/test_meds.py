@@ -118,6 +118,55 @@ class Refill(Base):
         self.assertLessEqual(visits, 6)
 
 
+class Message(Base):
+    def split(self, out):
+        return (out.split("\n---\n") + [""])[:2]
+
+    def test_ready_to_paste_in_italian(self):
+        self.write(med("a", 9, person="Papà", strength="5 mg"), med("b", 25, person="Mamma", strength="2,5 mg"),
+                   med("c", 300, strength="1 mg"), med("d", 2, prescription=False, strength="1 mg"))
+        self.assertEqual(self.run_cmd("message", "--doctor", "dottoressa Bianchi", "--sign", "Anna", lang="it"),
+                         "Buongiorno dottoressa Bianchi,\navremmo bisogno di queste ricette:\n\n"
+                         "Papà\n- A 5 mg: 2 scatole\n\nMamma\n- B 2,5 mg: 1 scatola\n\nGrazie,\nAnna\n")
+
+    def test_english_without_names(self):
+        self.write(med("a", 9, strength="5 mg"))
+        self.assertEqual(self.run_cmd("message"), "Hello,\nwe would need these prescriptions:\n\n"
+                                                  "Dad\n- A 5 mg: 2 boxes\n\nThank you\n")
+
+    def test_same_packs_as_refill_and_nothing_is_recorded(self):
+        self.write(med("a", 5, units_per_pack=14, max_packs_per_prescription=1, strength="5 mg"))
+        before = self.path.read_bytes()
+        self.assertIn("- A 5 mg: 1 box\n", self.run_cmd("message"))
+        self.assertEqual(self.path.read_bytes(), before)
+
+    def test_already_requested_is_left_out(self):
+        self.write(med("a", 9, strength="5 mg"), med("b", 9, strength="5 mg"))
+        self.run_cmd("request", "a", 2)
+        out = self.run_cmd("message")
+        self.assertNotIn("- A", out)
+        self.assertIn("- B", out)
+
+    def test_nothing_to_ask(self):
+        self.write(med("vitamin", 2, prescription=False))
+        self.assertEqual(self.run_cmd("message").strip(), "Nothing to ask the doctor for now.")
+
+    def test_says_when_it_is_early(self):
+        self.write(med("a", 9, strength="5 mg"))
+        self.assertNotIn("---", self.run_cmd("message"))
+        self.run_cmd("request", "all")
+        self.assertIn("Not due yet: the next visit is Sunday 14 Feb", self.split(self.run_cmd("message"))[1])
+
+    def test_doubts_stay_out_of_the_message(self):
+        self.write(med("a", 9), med("b", 9, strength="5 mg", also_for=[
+            {"person": "Mum", "schedule": [{"time": "08:00", "amount": 1}]}]))
+        text, notes = self.split(self.run_cmd("message"))
+        self.assertIn("Dad\n- B 5 mg: 3 boxes\n- A: 1 box\n", text)
+        self.assertNotIn("Mum", text)
+        self.assertIn("No strength on file: A (Dad)", notes)
+        self.assertIn("Shared box, asked for in Dad's name: B 5 mg (Dad, Mum)", notes)
+
+
 class Requested(Base):
     def test_requested_stops_asking_for_the_doctor(self):
         self.write(med("a", 3), med("b", 20))

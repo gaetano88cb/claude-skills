@@ -28,7 +28,8 @@ Just ask in chat, for example:
 |---|---|
 | "Who takes what today?", "What does Dad take tonight?" | Today's (or another day's) doses, grouped by person |
 | "What's running out?" | Stock left and run-out date for each medicine |
-| "What do I ask the doctor for?", "When should I go?" | Date of the next visit and packs to request, plus a ready-to-send message for the doctor |
+| "What do I ask the doctor for?", "When should I go?" | Date of the next visit and packs to request |
+| "Write the message for the doctor" | A text with patients, medicines, strengths and boxes, ready to copy and paste |
 | "I asked for the prescriptions" | Marks them as requested, to collect at the pharmacy |
 | "I collected the medicines", "I bought the Eutirox" | Shows the form to confirm boxes and units, then updates the stock |
 | "I lost one today" | Takes off the lost one, on top of the dose already taken |
@@ -72,6 +73,7 @@ python3 scripts/meds.py --file family-medications.json --lang <en|it> <command>
 | `today [--date YYYY-MM-DD]` | Doses for a day, by person |
 | `stock` | Units left and run-out date |
 | `refill` | Next visit date and what to ask for |
+| `message [--doctor X] [--sign Y]` | The same requests as a message for the doctor, ready to paste. Records nothing |
 | `remind [--days N]` | Same as `refill`, but only if something is due within N days (default 7) |
 | `request ID\|all [PACKS]` | Mark a prescription as asked for (0 packs undoes it) |
 | `form [ID ...]` | Print the HTML form to confirm what was collected |

@@ -1,6 +1,6 @@
 ---
 name: family-medications
-description: Manages the family's medications, in English or Italian - who takes what, how much is left, when to see the doctor and what to ask for. Use it whenever someone at home asks what to take (now, tonight, tomorrow), whether a medicine is running out, or what to ask the doctor for; says they asked for a prescription, bought, collected, counted or lost medicines or skipped a dose; describes, changes or stops a therapy; or wants a reminder about refills, even if they don't mention a list or a skill. Also in Italian - "chi deve prendere cosa", "cosa chiedo al medico", "sta finendo", "ho chiesto le ricette", "ho comprato", "ho ritirato", "ne ho persa una", "farmaci", "ricetta", "terapia". Not for general questions about what a drug does or its side effects.
+description: Manages the family's medications, in English or Italian - who takes what, how much is left, when to see the doctor and what to ask for. Use it whenever someone at home asks what to take (now, tonight, tomorrow), whether a medicine is running out, or what to ask the doctor for; says they asked for a prescription, bought, collected, counted or lost medicines or skipped a dose; describes, changes or stops a therapy; or wants a reminder about refills or a message for the doctor to copy, even if they don't mention a list or a skill. Also in Italian - "chi deve prendere cosa", "cosa chiedo al medico", "messaggio per il medico", "sta finendo", "ho chiesto le ricette", "ho comprato", "ho ritirato", "ne ho persa una", "farmaci", "ricetta", "terapia". Not for general questions about what a drug does or its side effects.
 ---
 
 # Family medications
@@ -112,6 +112,7 @@ python3 <skill-folder>/scripts/meds.py --file family-medications.json --lang <it
 | "who takes what?", "what does Dad take tonight?" / "chi deve prendere cosa?" | `today` (another day: `today --date YYYY-MM-DD`) |
 | "how much is left?", "what's running out?" / "cosa sta finendo?" | `stock` |
 | "what do I ask the doctor for?", "when should I go?" / "cosa chiedo al medico?" | `refill` |
+| "write the message for the doctor" / "scrivimi il messaggio per il medico", "messaggio per la dottoressa" | `message`: see "The message for the doctor" |
 | "I bought the Eutirox", "I got everything on the list" / "ho comprato…", "ho ritirato…" | `form`, then `collect` with her answers: see "Collecting at the pharmacy" |
 | "I lost one", "one fell in the sink", "he took one too many" / "ne ho persa una" | `lost ID UNITS` |
 | "Dad skipped it yesterday", "she forgot the evening one" / "ieri l'ha saltata" | `skipped ID UNITS` |
@@ -204,10 +205,24 @@ run `request ID PACKS` and then `collect ID=0`.
   that day were not taken. Ask whether it was actually bought (and if so record
   the purchase), and suggest checking with the doctor or pharmacist if a therapy
   went uncovered.
-- After the doctor's list, offer a ready-made message for the doctor (for
-  doctors who take prescription requests by message or email): patient's name,
-  medication, strength, number of packs, in the user's language. Send it only if
-  she asks and the tools allow; otherwise write it out to copy.
+- After the doctor's list, offer the message for the doctor, ready to paste into
+  a chat or an email: see below.
+
+### The message for the doctor
+
+1. Run `message`, adding `--doctor "dottoressa Bianchi"` and `--sign "Anna"` if
+   you know the names; don't ask for them, it works without.
+2. Give her the text **exactly as printed**, alone in one code block, so that she
+   can copy it in one go: no comments, bold or quotation marks inside. For an
+   email, give the subject on a separate line above the block.
+3. Lines after `---` are for her, not for the doctor: leave them out of the block
+   and say them in your own words below it. A missing strength is worth filling in
+   before sending, except for products that have none, such as many supplements;
+   for a shared box, ask whether that person's name is the right one. If it is
+   early, tell her when the visit is due.
+4. The message doesn't record anything. Say so in one line, and when she says she
+   has sent it run `request all`. Send it yourself only if she asks for that and
+   the tools allow it.
 
 ## 4. Setup and changes
 

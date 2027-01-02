@@ -11,6 +11,8 @@ Commands (add --lang it for Italian output, default en):
   stock                               what is left of each medication and when it runs out
   refill                              what to ask the doctor for, and when to go
   remind   [--days N]                 same as refill, but only if something is due within N days (default 7)
+  message  [--doctor X] [--sign Y]    the same requests as a message for the doctor, ready to paste;
+                                      anything after a line with --- is for the family, not for the doctor
   request  ID|all [PACKS]             record that the doctor was asked for the prescription (0 packs = undo)
   form     [ID ...]                   confirmation form (HTML) for what was collected at the pharmacy
   collect  ID=PACKSxUNITS ...         record what was collected, with the units printed on the real box
@@ -100,6 +102,10 @@ TEXT = {
         "f_message": "Collected at the pharmacy:", "f_less": "Fewer", "f_more": "More",
         "nothing_due": "NOTHING TO DO", "requested": "{p} - {n}: requested, {q}",
         "unrequested": "{p} - {n}: request removed.",
+        "msg_hello": "Hello", "msg_intro": "we would need these prescriptions:", "msg_bye": "Thank you",
+        "box": "1 box", "boxes": "{n} boxes", "msg_no_strength": "No strength on file: {l}",
+        "msg_early": "Not due yet: the next visit is {d}.",
+        "msg_shared": "Shared box, asked for in {p}'s name: {l}",
         "none_to_request": "Nothing to ask the doctor for now.",
         "not_requestable": "{i} is not tracked as a prescription (no prescription needed, or as needed).",
     },
@@ -142,6 +148,10 @@ TEXT = {
         "f_message": "Ritirato in farmacia:", "f_less": "Meno", "f_more": "Più",
         "nothing_due": "NIENTE DA FARE", "requested": "{p} - {n}: segnato come chiesto al medico, {q}",
         "unrequested": "{p} - {n}: richiesta tolta.",
+        "msg_hello": "Buongiorno", "msg_intro": "avremmo bisogno di queste ricette:", "msg_bye": "Grazie",
+        "box": "1 scatola", "boxes": "{n} scatole", "msg_no_strength": "Senza dosaggio nei dati: {l}",
+        "msg_early": "Non è ancora il momento: la prossima visita è {d}.",
+        "msg_shared": "Scatola condivisa, chiesta a nome di {p}: {l}",
         "none_to_request": "Per ora non c'è niente da chiedere al medico.",
         "not_requestable": "{i} non è seguito come ricetta (senza ricetta, oppure al bisogno).",
     },
@@ -569,6 +579,34 @@ def cmd_refill(data, args):
     print_plan(plan, data, cur)
 
 
+def cmd_message(data, args):
+    """Only writes the text: the request is recorded with 'request', once it has really been sent."""
+    cur = now(data, args)
+    plan = refill_plan(data, cur)
+    ask = plan["ask"]
+    if not ask:
+        print(L["none_to_request"])
+        return
+    patients = {}  # a prescription is made out to one person, even for a shared box
+    for i in ask:
+        patients.setdefault(i["med"]["person"], []).append(i)
+    print(" ".join(x for x in (L["msg_hello"], args.doctor) if x) + ",\n" + L["msg_intro"])
+    for person, items in patients.items():
+        print(f"\n{person}")
+        for i in items:
+            print(f"- {label(i['med'])}: " + (L["box"] if i["packs"] == 1 else T("boxes", n=i["packs"])))
+    print("\n" + L["msg_bye"] + (f",\n{args.sign}" if args.sign else ""))
+    meds = [i["med"] for i in ask]
+    notes = []
+    if (plan["visit"] - cur.date()).days > 7:
+        notes.append(T("msg_early", d=fmt_date(plan["visit"])))
+    if bare := [f"{m['name']} ({people(m)})" for m in meds if not m.get("strength")]:
+        notes.append(T("msg_no_strength", l=", ".join(bare)))
+    notes += [T("msg_shared", p=m["person"], l=f"{label(m)} ({people(m)})") for m in meds if m.get("also_for")]
+    if notes:
+        print("\n---\n" + "\n".join(notes))
+
+
 def cmd_remind(data, args):
     """For the scheduled check: speak only if something falls due before the next check."""
     cur = now(data, args)
@@ -932,6 +970,7 @@ def main():
     s = sub.add_parser("today"); s.add_argument("--date")
     sub.add_parser("stock")
     sub.add_parser("refill")
+    s = sub.add_parser("message"); s.add_argument("--doctor", default=""); s.add_argument("--sign", default="")
     s = sub.add_parser("remind"); s.add_argument("--days", type=whole_packs, default=7)
     s = sub.add_parser("request"); s.add_argument("id", help="medication id, or 'all'")
     s.add_argument("packs", type=whole_packs, nargs="?", default=1)
@@ -951,7 +990,7 @@ def main():
         for x in found:
             print(f"  - {x}")
         sys.exit(1)
-    {"today": cmd_today, "stock": cmd_stock, "refill": cmd_refill, "remind": cmd_remind,
+    {"today": cmd_today, "stock": cmd_stock, "refill": cmd_refill, "message": cmd_message, "remind": cmd_remind,
      "request": cmd_request, "form": cmd_form, "collect": cmd_collect,
      "update": cmd_update, "lost": cmd_move, "skipped": cmd_move, "count": cmd_count, "freeze": cmd_freeze, "check": cmd_check}[args.command](data, args)
 
