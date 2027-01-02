@@ -14,7 +14,7 @@ A skill that keeps track of the whole family's medications for the person who ma
 
 ## Requirements
 - Python 3 (standard library only).
-- The family's data file `family-medications.json`, either attached to the conversation or kept on Google Drive (with the Drive connector). The first time, the skill builds it with you, one person at a time.
+- The family's data file `family-medications.json`, either attached to the conversation or kept on Google Drive (with the Drive connector), in a folder of its own. The first time, the skill builds it with you, one person at a time.
 
 - Optional: scheduled tasks, for the collection reminder and a weekly check. The weekly check needs the data file on Google Drive.
 
@@ -34,6 +34,13 @@ Just ask in chat, for example:
 Italian works the same way ("chi deve prendere cosa?", "cosa chiedo al medico?", "ho comprato…").
 
 After any change, the updated file is saved back to Drive, or returned to you to attach next time.
+
+## Where the data is saved
+On Google Drive the file goes in its own folder in My Drive, named in the language of the chat when it is created: `Family medications` in English, `Farmaci di famiglia` in Italian, a translation in any other language.
+
+- There is only ever one folder: writing in another language later doesn't create a second one or rename it.
+- A file you already keep in a folder of your choice stays there. One left loose in My Drive moves into the folder at the next change.
+- If the Drive connector can't overwrite files, each save uploads a new version and moves the previous one to the trash.
 
 ## Script commands
 ```

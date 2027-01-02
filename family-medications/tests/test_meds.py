@@ -343,5 +343,19 @@ class Validation(Base):
                 self.assertEqual(self.path.read_bytes(), before)
 
 
+class DriveFolder(unittest.TestCase):
+    """SKILL.md and README.md must give the same folder names."""
+
+    def test_folder_name_for_each_language(self):
+        skill = (ROOT / "SKILL.md").read_text(encoding="utf-8")
+        names = dict(re.findall(r"^\| (English|Italian) \| `([^`]+)` \|$", skill, re.M))
+        self.assertEqual(names, {"English": "Family medications", "Italian": "Farmaci di famiglia"})
+        readme = ROOT / "README.md"
+        if readme.exists():  # not part of the packaged skill
+            text = readme.read_text(encoding="utf-8")
+            for name in names.values():
+                self.assertIn(f"`{name}`", text)
+
+
 if __name__ == "__main__":
     unittest.main()

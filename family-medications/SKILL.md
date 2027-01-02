@@ -29,11 +29,30 @@ The family's whole state lives in one file: `family-medications.json` (format in
 same thing and works as it is. Look in this order:
 
 1. attached to this conversation;
-2. on Google Drive, if the Drive connector is available: search for either name
-   and download it;
+2. on Google Drive, if the Drive connector is available: search the whole Drive
+   for either name, not only the family folder, and download it. If there are
+   several, use the most recently modified one;
 3. if it is nowhere, this is the first time: go to section 4 (setup).
 
 Copy it into the working directory and work on the copy.
+
+### The folder on Drive
+
+The file is kept in its own folder in My Drive, named in the language of the
+chat when the folder is created:
+
+| chat language | folder name |
+|---|---|
+| English | `Family medications` |
+| Italian | `Farmaci di famiglia` |
+| any other | "Family medications" translated into that language |
+
+- **One folder only.** Before creating it, look for a folder with either name
+  above or the translated one, and use it if it exists. If a later chat is in
+  another language, keep the folder as it is: a second one would split the data.
+- **The file is already in some folder**: leave it there, the family chose it.
+- **The file is loose in My Drive**: the first time you save a change, save it in
+  the folder and tell her in one line where it is now.
 
 ## 2. Run the right command
 
@@ -165,8 +184,12 @@ After any command that changes the file (`collect`, `count`, `request`, `freeze`
 manual edits) put it back where you found it, because the next conversation
 starts from that file:
 
-- on Drive: update the same file (at first setup, create it there if the
-  connector is available);
+- on Drive: save it under the same name in the folder from section 1 (at first
+  setup, create folder and file if the connector is available). If the connector
+  can replace a file's content, do that. If it can only create files, upload the
+  new version first and, once that has worked, move the previous one to the
+  trash, so that one copy is left. If the old one cannot be trashed, say so: she
+  should delete it herself;
 - if it was attached or there is no Drive: give back the updated file and remind
   her, in one line, to attach this one in the next conversation.
 
