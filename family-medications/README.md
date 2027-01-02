@@ -9,14 +9,14 @@ A skill that keeps track of the whole family's medications for the person who ma
 - Doctor and pharmacy are planned separately: something sold without a prescription never causes a visit. If the doctor can only prescribe part of what is needed, the skill gives the real date of the following visit.
 - **Purchases are confirmed, not assumed**: a generic or another brand may hold a different number of units, so a form in the chat asks for the boxes and units per box of each medicine. The last box size is remembered and used to ask for enough boxes next time.
 - **0 boxes means not collected yet**: the stock doesn't change, the medicine stays on the "still to collect" list, and the skill schedules a reminder.
-- Every command validates the data file first and stops on a mistake, so a medicine never silently disappears from the list.
+- Every command validates the data first and stops on a mistake, so a medicine never silently disappears from the list.
 - It never suggests changing doses, times or medications: it records what the doctor decided.
 
 ## Requirements
 - Python 3 (standard library only).
-- The family's data file `family-medications.json`, either attached to the conversation or kept on Google Drive (with the Drive connector), in a folder of its own. The first time, the skill builds it with you, one person at a time.
+- The Google Drive and Google Sheets connectors, for the sheet that holds the data. The first time, the skill fills it with you, one person at a time. Without them, a JSON file attached to the conversation works too.
 
-- Optional: scheduled tasks, for the collection reminder and a weekly check. The weekly check needs the data file on Google Drive.
+- Optional: scheduled tasks, for the collection reminder and a weekly check. The weekly check needs the Google Sheet.
 
 ## Usage
 Just ask in chat, for example:
@@ -33,14 +33,25 @@ Just ask in chat, for example:
 
 Italian works the same way ("chi deve prendere cosa?", "cosa chiedo al medico?", "ho comprato…").
 
-After any change, the updated file is saved back to Drive, or returned to you to attach next time.
+After any change, the sheet is updated straight away.
 
 ## Where the data is saved
-On Google Drive the file goes in its own folder in My Drive, named in the language of the chat when it is created: `Family medications` in English, `Farmaci di famiglia` in Italian, a translation in any other language.
+In a Google Sheet called `family-medications`, with three tabs:
 
-- There is only ever one folder: writing in another language later doesn't create a second one or rename it.
-- A file you already keep in a folder of your choice stays there. One left loose in My Drive moves into the folder at the next change.
-- If the Drive connector can't overwrite files, each save uploads a new version and moves the previous one to the trash.
+| Tab | One row for each | What it holds |
+|---|---|---|
+| Therapies / Terapie | dose | person, medicine, strength, time, amount, days, from/until, note |
+| Stock / Scorte | medicine | units counted and when, units per box, prescription, requests, boxes still to collect |
+| Settings / Impostazioni | setting | days of notice, days covered by a visit, time zone, language |
+
+- Tabs and headers are in Italian if the sheet is created from an Italian chat, in English otherwise.
+- **You can edit it by hand.** Columns can be moved and you can add your own; leave the headers and the `Code` / `Codice` column alone. The sheet is checked at every reading, and a mistake is reported with its tab and row.
+- "Units counted" is the last count, not today's stock. If you correct it, change the date next to it too.
+- Claude writes only the cells that changed, then reads the sheet again to check them.
+
+The sheet goes in its own folder in My Drive, named in the language of the chat when it is created: `Family medications` in English, `Farmaci di famiglia` in Italian, a translation in any other language. There is only ever one folder, and a sheet you moved elsewhere stays where you put it.
+
+Without Google, the data stays in a `family-medications.json` file that you attach to each conversation and get back updated. A JSON file from an earlier version is moved to a sheet at the first use, and the old file goes to the trash.
 
 ## Script commands
 ```
@@ -62,14 +73,21 @@ python3 scripts/meds.py --file family-medications.json --lang <en|it> <command>
 
 `--now YYYY-MM-DDTHH:MM` pretends it is another moment, for testing.
 
+```
+python3 scripts/sheet.py setup --lang <en|it> [--from family-medications.json]   # fill a blank spreadsheet
+python3 scripts/sheet.py read  snapshot.json family-medications.json             # sheet -> JSON
+python3 scripts/sheet.py write snapshot.json family-medications.json             # JSON -> changed cells
+```
+
 ## Files
 - `SKILL.md`: instructions for Claude.
 - `scripts/meds.py`: the calculation script.
+- `scripts/sheet.py`: moves the data between the Google Sheet and the JSON file `meds.py` works on. It only prints requests; Claude sends them with the Sheets connector.
 - `assets/collect-form.html`: template of the collection form.
 - `references/data-format.md`: format of `family-medications.json`.
 - `references/example-family-medications.json`: a sample family to show the format.
 
-- `tests/test_meds.py`: tests, run with `python3 -m unittest discover -s family-medications/tests` from the repository root. The form test needs Playwright and is skipped without it.
+- `tests/`: tests, run with `python3 -m unittest discover -s family-medications/tests` from the repository root. The form test needs Playwright and is skipped without it.
 
 - `evals/`: test cases with realistic requests, in the layout `claude plugin eval` reads. They are not part of the packaged skill.
 

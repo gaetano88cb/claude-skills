@@ -4,4 +4,4 @@ focus: trace
 weight: 1
 ---
 
-drive-calls.json creates family-medications.json inside that folder, not loose in My Drive.
+calls.json creates a Google Sheet titled family-medications inside that folder, not loose in My Drive.

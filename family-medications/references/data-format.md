@@ -1,5 +1,10 @@
 # `family-medications.json` format
 
+This is the file `meds.py` works on. When the data is in a Google Sheet,
+`sheet.py` makes it from the sheet and writes the changes back; every field below
+has its place there (the doses in Therapies, the rest in Stock), except `days`
+written as `{"every": N, "from": …}`, whose date becomes `start`.
+
 A complete example is in `example-family-medications.json` next to this file.
 Field names are English. Values (people, medication names, notes) can be in any
 language: write them the way the family says them.

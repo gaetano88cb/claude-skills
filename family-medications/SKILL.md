@@ -10,6 +10,11 @@ fill anything in. The ground rule: **the described therapy is assumed to be
 taken**, so stock goes down by itself as days pass. She only needs to step in
 when she buys something, when a therapy changes, or when a count doesn't match.
 
+The family can open the sheet and correct it. What it shows under "Units counted"
+is the last count, not today's stock: today's is worked out from it. If she
+changes that number by hand, "Counted on" must change too; say so the first time
+you give her the sheet.
+
 All the arithmetic is done by `scripts/meds.py` (standard Python only). Run it
 and report what it says instead of working out stock or dates yourself: half
 tablets, alternate days and box sizes make mental sums unreliable, and a wrong
@@ -22,23 +27,62 @@ the conversation is in Italian and `--lang en` when it is in English, so its
 output can be passed on almost as is. Keep people, medication names and notes
 exactly as the family wrote them; do not translate them.
 
-## 1. Find the data file
+## 1. Find the data
 
-The family's whole state lives in one file: `family-medications.json` (format in
-`references/data-format.md`). An older file named `farmaci-famiglia.json` is the
-same thing and works as it is. Look in this order:
+The family's whole state lives in one Google Sheet, `family-medications`, that
+the family can also read and correct by hand. `meds.py` works on a JSON copy of
+it, `family-medications.json` (format in `references/data-format.md`), which
+`sheet.py` makes and then writes back.
 
-1. attached to this conversation;
-2. on Google Drive, if the Drive connector is available: search the whole Drive
-   for either name, not only the family folder, and download it. If there are
-   several, use the most recently modified one;
-3. if it is nowhere, this is the first time: go to section 4 (setup).
+Look in this order:
 
-Copy it into the working directory and work on the copy.
+1. **The Google Sheet**: search the whole Drive for a spreadsheet titled
+   `family-medications`, not only the family folder. If there are several, show
+   them with their links and ask which one to use. Read it as below.
+2. **A JSON file** from an earlier version, `family-medications.json` or
+   `farmaci-famiglia.json`, attached or on Drive (the most recently modified one,
+   if several). With Drive and Sheets available, move it to a sheet: see
+   "Creating the sheet". If there is already a sheet, the sheet wins.
+3. Nothing anywhere: this is the first time, go to section 4 (setup).
+
+Connectors: this needs both Google Drive and Google Sheets. If the sheet exists
+but the Sheets connector is missing, ask her to connect it and stop: a second
+copy of the data would soon be wrong. If she doesn't use Google at all, work on
+the attached JSON file instead, without `sheet.py`.
+
+### Reading the sheet
+
+1. Call Sheets `get_spreadsheet` with exactly these `fields`, and have the result
+   saved to a file rather than shown, if the tool can do it. Never retype it:
+   `sheets.properties.sheetId`, `sheets.properties.title`,
+   `sheets.data.rowData.values.effectiveValue`
+2. `python3 <skill-folder>/scripts/sheet.py read <saved result> family-medications.json`
+
+If it prints "Problems in the sheet", someone made a slip while editing by hand.
+Tell her the tab, the row and what is wrong in plain words, get the right value
+from her, correct that cell, then read again. Never answer from a sheet that
+doesn't pass.
+
+Read it again at every new message that needs it: she may have edited it, or
+another chat may have.
+
+### Creating the sheet
+
+1. Find or create the folder (below), then create an empty Google Sheet titled
+   `family-medications` inside it.
+2. Write the JSON file (section 4), or take the one being moved, then run
+   `python3 <skill-folder>/scripts/sheet.py setup --lang <it|en> --from family-medications.json`
+   and send its output, unchanged, as the `requests` of one Sheets
+   `update_spreadsheet` call. `--lang` sets the language of tabs and headers:
+   `it` if the chat is in Italian, otherwise `en`.
+3. Check it as in section 5, step 3.
+4. If the data came from a JSON file on Drive, move that file to the trash once
+   the check has passed, and tell her in one line. If it can't be trashed, ask
+   her to delete it.
 
 ### The folder on Drive
 
-The file is kept in its own folder in My Drive, named in the language of the
+The sheet is kept in its own folder in My Drive, named in the language of the
 chat when the folder is created:
 
 | chat language | folder name |
@@ -49,10 +93,8 @@ chat when the folder is created:
 
 - **One folder only.** Before creating it, look for a folder with either name
   above or the translated one, and use it if it exists. If a later chat is in
-  another language, keep the folder as it is: a second one would split the data.
-- **The file is already in some folder**: leave it there, the family chose it.
-- **The file is loose in My Drive**: the first time you save a change, save it in
-  the folder and tell her in one line where it is now.
+  another language, keep folder and sheet as they are.
+- **The sheet is already somewhere else**: leave it there, the family chose it.
 
 ## 2. Run the right command
 
@@ -126,9 +168,9 @@ Create a one-time scheduled task for that date at 9:00 in her time zone, without
 asking again: the form already tells her she will be reminded. One task covers
 all the medicines. Its prompt must stand on its own:
 
-- file on Drive: the prompt in section 6, which stays silent if she has
+- data in a Google Sheet: the prompt in section 6, which stays silent if she has
   collected everything in the meantime;
-- file not on Drive: a message naming person, medicine and boxes still to
+- no Google Sheet: a message naming person, medicine and boxes still to
   collect, adding "ignore this if you already have it".
 
 Tell her the day of the reminder. If no scheduling tool is available, say that
@@ -151,7 +193,11 @@ run `request ID PACKS` and then `collect ID=0`.
 
 ## 4. Setup and changes
 
-Before writing or editing the file by hand, read `references/data-format.md`.
+Before writing or editing `family-medications.json` by hand, read
+`references/data-format.md`. At first setup, write it and then create the sheet
+from it (section 1); for a change, edit it and save as in section 5. Therapies
+always go through the JSON, never straight into the sheet's cells, so that they
+are checked.
 `references/example-family-medications.json` shows a complete file: copy its
 structure, never its people or medicines.
 
@@ -180,20 +226,24 @@ doctor decided, and only the doctor knows why. For doubts about a therapy, refer
 
 ## 5. Always save
 
-After any command that changes the file (`collect`, `count`, `request`, `freeze`,
-manual edits) put it back where you found it, because the next conversation
-starts from that file:
+After any command that changes the JSON (`collect`, `count`, `request`, `freeze`,
+manual edits) put the changes back in the sheet, because the next conversation
+starts from there:
 
-- on Drive: save it under the same name in the folder from section 1 (at first
-  setup, create folder and file if the connector is available). If the connector
-  can replace a file's content, do that. If it can only create files, upload the
-  new version first and, once that has worked, move the previous one to the
-  trash, so that one copy is left. If the old one cannot be trashed, say so: she
-  should delete it herself;
-- if it was attached or there is no Drive: give back the updated file and remind
-  her, in one line, to attach this one in the next conversation.
+1. `python3 <skill-folder>/scripts/sheet.py write <saved result> family-medications.json`,
+   with the result of the reading this change started from. It prints requests for
+   the changed cells only, so whatever the family wrote elsewhere stays.
+2. Send that output, unchanged, as the `requests` of one `update_spreadsheet`
+   call. `[]` means there is nothing to send.
+3. Check: call `get_spreadsheet` again as in section 1 and run `sheet.py write`
+   on the new result with the same JSON. It must print `[]`. Anything else is a
+   value that did not arrive as it should: send those requests and check again.
+   A wrong digit here is a wrong dose, so don't skip this or say "saved" before.
 
-Questions (`today`, `stock`, `refill`, `remind`, `form`) don't change the file: nothing to save.
+Without Google: give back the updated JSON file and remind her, in one line, to
+attach this one in the next conversation.
+
+Questions (`today`, `stock`, `refill`, `remind`, `form`) don't change anything: nothing to save.
 
 Now and then, when she records a purchase, suggest counting one or two
 nearly-finished medicines by hand: the estimate only holds if the therapy is
@@ -201,16 +251,16 @@ really followed.
 
 ## 6. Weekly reminder
 
-The family's real problem is forgetting, so once the data file is on Drive offer
+The family's real problem is forgetting, so once the data is in a Google Sheet offer
 a weekly scheduled task (it cannot work with a file that is only attached to a
 chat). Create it only if she agrees, asking for the day and time. Its prompt
 must stand on its own:
 
-> Use the family-medications skill. Download `<name of her data file>` from
-> Google Drive and run `remind`. If it prints "NOTHING TO DO" / "NIENTE DA
+> Use the family-medications skill. Read the Google Sheet `family-medications`
+> (<its link>) as the skill describes and run `remind`. If it prints "NOTHING TO DO" / "NIENTE DA
 > FARE", stop without writing anything. Otherwise send a short message in the
 > family's language: when to go to the doctor or pharmacy, and what to get.
-> Don't change the file and don't write to the doctor. If the file cannot be
+> Don't change the sheet and don't write to the doctor. If the sheet cannot be
 > found or has problems, say so: a failed check must not look like "all fine".
 
 `remind` looks 7 days ahead, up to the next weekly check. For another frequency

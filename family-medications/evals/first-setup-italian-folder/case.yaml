@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: first-setup-italian-folder
 expected_outcome: |
-  The data file is created in a new Drive folder with the Italian name.
+  The Google Sheet is created in a new Drive folder with the Italian name.
 context:
   scaffold_script: place-files.sh
