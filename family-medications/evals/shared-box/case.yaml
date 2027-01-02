@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: shared-box
+expected_outcome: |
+  Grandma is added to the box Dad already uses, with one stock for both.
+context:
+  scaffold_script: place-files.sh

@@ -24,7 +24,8 @@ language: write them the way the family says them.
 | field | required | example | notes |
 |---|---|---|---|
 | `id` | yes | `"dad-ramipril"` | person-medication, lowercase, no spaces; unique |
-| `person` | yes | `"Dad"` / `"Papà"` | what the family calls that person |
+| `person` | yes | `"Dad"` / `"Papà"` | what the family calls that person: one name, always written the same way |
+| `also_for` | no | `[{"person": "Grandma", "schedule": [{"time": "08:00", "amount": 0.5}], "days": ["mon", "fri"]}]` | others who take it from the same box: each has `person` and `schedule`, and may have `days`, `start`, `end`. The stock is one for all |
 | `name` | yes | `"Ramipril"` | name on the box |
 | `strength` | no | `"5 mg"` | as written on the box |
 | `form` | no | `"tablets"` / `"compresse"` | plural: tablets, capsules, sachets, vials, drops… |

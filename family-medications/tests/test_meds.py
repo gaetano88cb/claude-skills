@@ -324,6 +324,64 @@ class CurrentStock(Base):
         self.assertEqual(self.read("a")["restocked"], {"packs": 3, "on": "2026-12-20"})
 
 
+class SharedBox(Base):
+    def box(self, units, **kw):
+        return med("ramipril", units, also_for=[
+            {"person": "Grandma", "schedule": [{"time": "08:00", "amount": 0.5}], "days": ["mon", "wed", "fri"]}], **kw)
+
+    def test_everyone_is_subtracted_from_one_stock(self):
+        self.write(self.box(20))
+        self.run_cmd("update", now="2026-12-17T10:00")  # Dad 4 x 1, Grandma 2 x 0.5
+        self.assertEqual(self.read("ramipril")["stock"]["units"], 15)
+
+    def test_today_names_each_person(self):
+        self.write(self.box(20))
+        out = self.run_cmd("today")
+        self.assertIn("Dad: Ramipril - 1 tablet", out)
+        self.assertIn("Grandma: Ramipril - 0.5 tablets", out)
+        self.assertNotIn("Grandma", self.run_cmd("today", "--date", "2026-12-15"))
+
+    def test_same_as_one_person_taking_both(self):
+        both = [{"time": "08:00", "amount": 1}, {"time": "08:00", "amount": 1}]
+        shared = med("a", 9, also_for=[{"person": "Grandma", "schedule": both[:1]}])
+        self.write(med("a", 9, schedule=both))
+        want = self.run_cmd("refill")
+        self.write(shared)
+        self.assertEqual(self.run_cmd("refill").replace("Dad, Grandma", "Dad"), want)
+
+    def test_last_tablet_is_enough_for_one_only(self):
+        self.write(med("a", 1, also_for=[{"person": "Grandma", "schedule": [{"time": "08:00", "amount": 1}]}]))
+        out = self.run_cmd("today", now="2026-12-14T07:00")
+        self.assertEqual(out.count("RAN OUT"), 1)
+        self.run_cmd("update")
+        self.assertIn("RAN OUT on Monday 14 Dec", self.run_cmd("stock"))
+
+    def test_one_finishes_and_the_other_goes_on(self):
+        self.write(self.box(20, end="2026-12-14"))
+        self.run_cmd("update", now="2026-12-19T10:00")  # Dad 1, Grandma Mon Wed Fri
+        self.assertEqual(self.read("ramipril")["stock"]["units"], 17.5)
+        self.assertIn("runs out", self.run_cmd("stock", now="2026-12-19T10:00"))
+
+    def test_collect_and_form(self):
+        self.write(self.box(2))
+        self.assertIn("Dad, Grandma", self.run_cmd("form"))
+        self.assertIn("Dad, Grandma - Ramipril", self.run_cmd("collect", "ramipril=1x28"))
+
+    def test_mistakes_are_reported(self):
+        dose = [{"time": "08:00", "amount": 1}]
+        for also, want in (([{"person": "Dad", "schedule": dose}], "twice"), ([{"schedule": dose}], "missing 'person'"),
+                           ([{"person": "Mum"}], "missing 'schedule'"), ("Mum", "must be a list"),
+                           ([{"person": "Mum", "schedule": dose, "stock": 1}], "unknown field"),
+                           ([{"person": "Mum", "schedule": [{"time": "25:00", "amount": 1}]}], "bad time"),
+                           ([{"person": "Mum", "schedule": dose, "days": ["xxx"]}], "bad 'days'"),
+                           ([{"person": "dad", "schedule": dose}], "different ways")):
+            with self.subTest(want=want):
+                self.write(med("a", 5, also_for=also))
+                self.assertIn(want, self.run_cmd("check", ok=False))
+        self.write(med("a", 5, person="Dad, Mum"))
+        self.assertIn("no commas", self.run_cmd("check", ok=False))
+
+
 class FormInBrowser(Base):
     def test_fill_and_send(self):
         from playwright.sync_api import sync_playwright

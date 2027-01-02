@@ -126,6 +126,10 @@ tablet lost may have been that dose), ask: then it is only one. Tell her the new
 number. If she reports a dose skipped or taken twice and asks what to do about
 it, that is for the doctor or pharmacist.
 
+**Whose medicine is it?** If several people take the same medicine from separate
+boxes and she doesn't say whose ("I lost a Ramipril"), ask before recording
+anything. With one shared box there is nothing to ask: the stock is the same.
+
 When a question covers several things ("what do I need to do today?") run both
 `today` and `refill` and answer in a single message.
 
@@ -228,6 +232,16 @@ Therapy change: **first** `freeze ID` (so doses already taken stay counted with
 the old therapy), then edit `schedule`/`days`/`end`, then `check`. Therapy
 finished: add `end` or `"paused": true`; don't delete the medication if it may
 come back.
+
+**Shared boxes.** When two or more people take the same medicine, same strength,
+from the same box, it is one entry with one stock: the first person in `person`,
+the others in `also_for`, each with their own schedule, days, start and end. At
+setup, if two people take the same medicine, ask whether they share the box; don't
+assume it. To start sharing, run `update`, add the other person to `also_for`,
+remove their separate entry and set the stock with a `count` of what is in the
+shared box. If one of them stops, give them an `end`, or remove them from
+`also_for` after a `freeze`. Prescriptions are made out to one person, so for a
+shared box ask in whose name to request it when writing to the doctor.
 
 If the new dose comes in tablets of a different **strength**, they can't share
 one count with the old ones. Keep the old entry and give it an `end` (its last

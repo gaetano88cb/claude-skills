@@ -82,6 +82,10 @@ HINTS = {
                        "you ask it something. If you correct this number, change 'Updated on' too.",
                        "Unità in casa al momento indicato in 'Aggiornate il'. Claude le aggiorna ogni volta "
                        "che gli chiedi qualcosa. Se correggi questo numero, cambia anche 'Aggiornate il'."),
+    (STOCK, "person"): ("Who uses this box. If it is shared, all the names separated by commas; each one has "
+                        "their own rows in Therapies, with the same code.",
+                        "Chi usa questa scatola. Se è condivisa, tutti i nomi separati da virgole; ognuno ha le "
+                        "sue righe in Terapie, con lo stesso codice."),
     (STOCK, "restocked_packs"): ("Boxes added at the last restock.", "Scatole aggiunte con l'ultimo rifornimento."),
     (THERAPIES, "days"): ("all, or mon, wed, fri, or every 14 (days, counting from 'From')",
                           "tutti, oppure lun, mer, ven, oppure ogni 14 (giorni, contati da 'Dal')"),
@@ -99,7 +103,7 @@ FORMATS = {"date": {"type": "DATE", "pattern": "yyyy-mm-dd"},
            "moment": {"type": "DATE_TIME", "pattern": "yyyy-mm-dd hh:mm"},
            "time": {"type": "TIME", "pattern": "hh:mm"}}
 EPOCH = datetime(1899, 12, 30)  # day 0 of a spreadsheet date
-# One medication can take several rows in Therapies: these must agree on all of them.
+# One person's medication can take several rows in Therapies: these must agree on all of them.
 SHARED = ("days", "start", "end")
 # In Stock, a number of units means nothing without its moment: always written together.
 PAIR = ("units", "as_of")
@@ -212,7 +216,7 @@ def cell(kind, value, lang):
 def stock_row(m):
     stock, asked, waiting = m.get("stock") or {}, m.get("requested") or {}, m.get("to_collect") or {}
     bought = m.get("restocked") or {}
-    return {"person": m["person"], "name": m["name"], "strength": m.get("strength") or None,
+    return {"person": meds.people(m), "name": m["name"], "strength": m.get("strength") or None,
             "units": stock.get("units"), "as_of": stock.get("as_of"), "form": m.get("form") or None,
             "units_per_pack": m.get("units_per_pack"), "prescription": m.get("prescription", True),
             "as_needed": m.get("as_needed") or None, "paused": m.get("paused") or None,
@@ -225,6 +229,10 @@ def stock_row(m):
 
 
 def therapy_rows(m):
+    return [row for t in meds.therapies(m) for row in person_rows(m, t)]
+
+
+def person_rows(box, m):
     days = m.get("days", "all")
     if days == "tutti":
         days = "all"
@@ -234,10 +242,14 @@ def therapy_rows(m):
         days = {"every": int(days["every"])}
     elif isinstance(days, list):
         days = [DAY_NAMES["en"][meds.WEEKDAYS[x.lower()[:3]]] for x in days]
-    return [{"person": m["person"], "name": m["name"], "strength": m.get("strength") or None,
+    return [{"person": m["person"], "name": box["name"], "strength": box.get("strength") or None,
              "time": parse("time", s["time"]), "amount": s["amount"], "days": days, "start": start,
-             "end": m.get("end"), "note": s.get("note") or None, "id": m["id"]}
+             "end": m.get("end"), "note": s.get("note") or None, "id": box["id"]}
             for s in m.get("schedule", [])]
+
+
+def names_of(row):
+    return [" ".join(n.split()) for n in (row["person"] or "").split(",") if n.strip()]
 
 
 def medication(stock, doses):
@@ -252,11 +264,21 @@ def medication(stock, doses):
         found = {k: stock[col] for k, col in parts.items() if stock[col] is not None}
         if found:  # half-filled: kept, so that the check reports it
             m[field] = found
-    if doses:
-        m["schedule"] = [{k: d[k] for k in ("time", "amount", "note") if d[k] is not None} for d in doses]
-        m["days"] = doses[0]["days"] or "all"
-        m.update({k: doses[0][k] for k in ("start", "end") if doses[0][k] is not None})
+    names = names_of(stock)
+    if names:
+        m["person"] = names[0]
+        m.update(therapy([d for d in doses if d["person"] == names[0]]))
+    if names[1:]:
+        m["also_for"] = [{"person": n, **therapy([d for d in doses if d["person"] == n])} for n in names[1:]]
     return m
+
+
+def therapy(doses):
+    if not doses:
+        return {}
+    return {"schedule": [{k: d[k] for k in ("time", "amount", "note") if d[k] is not None} for d in doses],
+            "days": doses[0]["days"] or "all",
+            **{k: doses[0][k] for k in ("start", "end") if doses[0][k] is not None}}
 
 
 # ---------------------------------------------------------------- reading the spreadsheet
@@ -366,14 +388,15 @@ def read(tabs):
         elif not owner:
             therapies.say(r["row"] + 1, f"code '{r['id']}' is not in {TITLES[STOCK][stock.lang]}")
         else:
-            if any(r[k] != owner[k] for k in ("person", "name", "strength")):
+            if r["person"] not in names_of(owner) or any(r[k] != owner[k] for k in ("name", "strength")):
                 therapies.say(r["row"] + 1, f"person, medicine or strength differ from {TITLES[STOCK][stock.lang]}")
             for need in ("time", "amount"):
                 if r[need] is None:
                     therapies.say(r["row"] + 1, f"'{need}' is missing")
-            first = doses.setdefault(r["id"], [r])[0]
+            same = doses.setdefault(r["id"], [])
+            same.append(r)
+            first = next(x for x in same if x["person"] == r["person"])
             if first is not r:
-                doses[r["id"]].append(r)
                 if any(r[k] != first[k] for k in SHARED):
                     therapies.say(r["row"] + 1, f"days, start and end must be the same as on row {first['row'] + 1}")
     labels = {t.lower(): k for k, titles in SETTING_LABELS.items() for t in titles}
@@ -390,7 +413,7 @@ def read(tabs):
     if found := therapies.problems + stock.problems + settings.problems:
         fail(found)
     return {"settings": {**meds.DEFAULT_SETTINGS, "language": stock.lang, **chosen},
-            "medications": [medication(r, doses.get(i)) for i, r in known.items()]}
+            "medications": [medication(r, doses.get(i, [])) for i, r in known.items()]}
 
 
 # ---------------------------------------------------------------- requests
@@ -495,11 +518,12 @@ def blocks(sheet_id, updates):
 
 
 def changes(tab, before, after):
-    """Requests that turn the rows `before` (with their position) into `after`, matched by code and order."""
+    """Requests that turn the rows `before` (with their position) into `after`, matched by code and order
+    (and by person in Therapies, where people who share a box have the same code)."""
     def grouped(rows):
         found = {}
         for r in rows:
-            found.setdefault(r["id"], []).append(r)
+            found.setdefault((r["id"], r["person"] if tab.key == THERAPIES else ""), []).append(r)
         return found
 
     old, new = grouped(before), grouped(after)

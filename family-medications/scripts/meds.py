@@ -153,7 +153,8 @@ SINGULAR = {
 
 MED_FIELDS = {"id", "person", "name", "strength", "form", "units_per_pack", "schedule", "days", "start", "end",
               "stock", "as_needed", "prescription", "max_packs_per_prescription", "paused", "note", "requested",
-              "last_pack_units", "to_collect", "restocked"}
+              "last_pack_units", "to_collect", "restocked", "also_for"}
+THERAPY_FIELDS = {"person", "schedule", "days", "start", "end"}  # of each person in "also_for"
 
 L = TEXT["en"]
 
@@ -251,7 +252,24 @@ def find(data, mid):
 
 # ---------------------------------------------------------------- dose calendar
 
+def therapies(m):
+    """One therapy per person taking this medication: usually one, more when a box is shared."""
+    own = {k: m[k] for k in ("id", "as_needed", "paused") if k in m}
+    return [m] + [{**t, **own} for t in m.get("also_for", [])]
+
+
+def people(m):
+    return ", ".join(t["person"] for t in therapies(m))
+
+
+def last_day(m):
+    """Last day of therapy for the whole box (None if someone goes on with no end)."""
+    ends = [t.get("end") for t in therapies(m)]
+    return max(map(parse_date, ends)) if all(ends) else None
+
+
 def active_on(m, d):
+    """m is one person's therapy."""
     if m.get("as_needed") or m.get("paused"):
         return False
     if m.get("start") and d < parse_date(m["start"]):
@@ -270,13 +288,13 @@ def active_on(m, d):
 
 
 def doses_on(m, d, tz):
-    if not active_on(m, d):
-        return []
+    """(moment, units, note, person) of everyone who uses this box, in order of time."""
     out = []
-    for s in m.get("schedule", []):
-        hh, mm = map(int, s["time"].split(":"))
-        out.append((datetime.combine(d, time(hh, mm), tzinfo=tz), float(s["amount"]), s.get("note", "")))
-    return out
+    for t in therapies(m):
+        for s in t.get("schedule", []) if active_on(t, d) else []:
+            hh, mm = map(int, s["time"].split(":"))
+            out.append((datetime.combine(d, time(hh, mm), tzinfo=tz), float(s["amount"]), s.get("note", ""), t["person"]))
+    return sorted(out, key=lambda dose: dose[0])
 
 
 def used(m, start, end, tz):
@@ -285,7 +303,7 @@ def used(m, start, end, tz):
         return 0.0
     total, d = 0.0, start.date()
     while d <= end.date():
-        for dt, q, _ in doses_on(m, d, tz):
+        for dt, q, *_ in doses_on(m, d, tz):
             if start <= dt < end:
                 total += q
         d += timedelta(days=1)
@@ -305,11 +323,11 @@ def runs_out(m, tz, horizon_days=1100):
     rest = float(s["units"])
     start = parse_moment(s["as_of"], tz)
     d = start.date()
-    end = parse_date(m["end"]) if m.get("end") else None
+    end = last_day(m)
     for _ in range(horizon_days):
         if end and d > end:
             return None
-        for dt, q, _ in doses_on(m, d, tz):
+        for dt, q, *_ in doses_on(m, d, tz):
             if dt < start:
                 continue
             if rest + 1e-9 < q:
@@ -329,7 +347,8 @@ def packs(units, m):
 
 
 def stopped(m, cur):
-    return bool(m.get("paused") or (m.get("end") and parse_date(m["end"]) < cur.date()))
+    end = last_day(m)
+    return bool(m.get("paused") or (end and end < cur.date()))
 
 
 def pending(m, data, cur):
@@ -361,7 +380,7 @@ def with_packs(m, n, cur, tz):
 def by_person(items, key=lambda x: x):
     groups = {}
     for it in items:
-        groups.setdefault(key(it)["person"], []).append(it)
+        groups.setdefault(people(key(it)), []).append(it)
     return groups
 
 
@@ -371,28 +390,34 @@ def cmd_today(data, args):
     tz = tz_of(data)
     cur = now(data, args)
     day = parse_date(args.date) if args.date else cur.date()
-    rows = sorted(((dt, m["person"], m, q, note) for m in data["medications"]
-                   for dt, q, note in doses_on(m, day, tz)), key=lambda r: (r[0], r[1]))
+    rows = []
+    for m in data["medications"]:
+        together = {}  # units of the same box due at the same moment
+        for dt, q, note, person in doses_on(m, day, tz):
+            together[dt] = together.get(dt, 0) + q
+            # Doses before the last update are already out of the stock: nothing to warn about.
+            counted = "stock" in m and dt < parse_moment(m["stock"]["as_of"], tz)
+            short = not counted and left(m, dt, tz) + 1e-9 < together[dt]
+            rows.append((dt, person, m, q, note, short))
+    rows.sort(key=lambda r: (r[0], r[1]))
     print(T("today", d=fmt_date(day)) if day == cur.date() else fmt_date(day)[:1].upper() + fmt_date(day)[1:])
     if not rows:
         print(L["none"])
     last = None
-    for dt, person, m, q, note in rows:
+    for dt, person, m, q, note, short in rows:
         hhmm = dt.strftime("%H:%M")
         if hhmm != last:
             last = hhmm
             past = L["past"] if day == cur.date() and dt <= cur else ""
             print("\n" + T("at", t=hhmm) + past)
         extra = f" - {note}" if note else ""
-        # Doses before the last update are already out of the stock: nothing to warn about.
-        counted = "stock" in m and dt < parse_moment(m["stock"]["as_of"], tz)
-        flag = L["ran_out_flag"] if not counted and left(m, dt, tz) + 1e-9 < q else ""
+        flag = L["ran_out_flag"] if short else ""
         print(f"    {person}: {label(m)} - {fmt_num(q)} {form(m, q)}{extra}{flag}")
     as_needed = [m for m in data["medications"] if m.get("as_needed")]
     if as_needed:
         print(L["as_needed_head"])
         for m in as_needed:
-            print(f"    {m['person']}: {label(m)}" + (f" - {m['note']}" if m.get("note") else ""))
+            print(f"    {people(m)}: {label(m)}" + (f" - {m['note']}" if m.get("note") else ""))
     if day == cur.date():
         print_missing(data, cur)
 
@@ -416,7 +441,7 @@ def cmd_stock(data, args):
             if packs(r, m):
                 line += f" ({packs(r, m)})"
             if e is None:
-                line += T("until_end", d=fmt_date(parse_date(m["end"]))) if m.get("end") else L["no_future"]
+                line += T("until_end", d=fmt_date(last_day(m))) if last_day(m) else L["no_future"]
             elif e <= cur:
                 line += " - " + T("ran_out", d=fmt_date(e.date()))
             else:
@@ -527,7 +552,7 @@ def print_plan(plan, data, cur):
         print_group(L["otc"], plan["buy"], line(shop))
     if plan["following"]:
         print("\n" + T("following", d=fmt_date(plan["following"]),
-                       l=", ".join(f"{label(m)} ({m['person']})" for m in plan["short"])))
+                       l=", ".join(f"{label(m)} ({people(m)})" for m in plan["short"])))
     elif visit:
         print("\n" + T("rest", d=fmt_date(visit + timedelta(days=cover))))
 
@@ -569,11 +594,11 @@ def cmd_request(data, args):
     for m, n in wanted:
         if n:
             m["requested"] = {"packs": n, "on": cur.date().isoformat()}
-            print(T("requested", p=m["person"], n=label(m), q=fmt_packs(n)))
+            print(T("requested", p=people(m), n=label(m), q=fmt_packs(n)))
         else:
             m.pop("requested", None)
             m.pop("to_collect", None)
-            print(T("unrequested", p=m["person"], n=label(m)))
+            print(T("unrequested", p=people(m), n=label(m)))
     save(args.file, data)
 
 
@@ -612,7 +637,7 @@ def cmd_form(data, args):
         sys.exit(L["nothing_to_collect"])
     payload = {
         "text": {**{k[2:]: v for k, v in L.items() if k.startswith("f_")}, "decimal": "," if L is TEXT["it"] else "."},
-        "items": [{"id": m["id"], "person": m["person"], "label": label(m), "form": form(m), "packs": n,
+        "items": [{"id": m["id"], "person": people(m), "label": label(m), "form": form(m), "packs": n,
                    "units": m.get("last_pack_units") or m.get("units_per_pack") or 1,
                    "need": n * float(m.get("units_per_pack") or 0)} for m, n in items]}
     # Names come from the family: keep them from closing the script tag.
@@ -667,7 +692,7 @@ def cmd_collect(data, args):
             if not m.get("as_needed"):
                 before = max(left(m, cur, tz), 0)
                 set_stock(m, before + added, cur)
-                print(T("bought", p=m["person"], n=label(m), a=fmt_num(round(before, 1)), b=fmt_num(added),
+                print(T("bought", p=people(m), n=label(m), a=fmt_num(round(before, 1)), b=fmt_num(added),
                         c=fmt_num(round(before + added, 1)), f=form(m)))
                 report_runout(m, tz)
             m["last_pack_units"] = min(u for _, u in boxes)
@@ -685,12 +710,12 @@ def cmd_collect(data, args):
             day = reminder_day(m, cur, tz)
             m["to_collect"] = {"packs": still, "remind_on": day.isoformat()}
             reminders.append(day)
-            print(T("not_collected", p=m["person"], n=label(m), q=fmt_packs(still)))
+            print(T("not_collected", p=people(m), n=label(m), q=fmt_packs(still)))
         elif boxes:
             m.pop("requested", None)
             m.pop("to_collect", None)
         else:
-            print(T("still_ask", p=m["person"], n=label(m)))
+            print(T("still_ask", p=people(m), n=label(m)))
     save(args.file, data)
     if reminders:
         print("\n" + T("remind_on", d=fmt_date(min(reminders)), iso=min(reminders).isoformat()))
@@ -726,11 +751,11 @@ def cmd_move(data, args):
         sys.exit(T("no_stock", i=m["id"]))
     before, units = max(left(m, cur, tz), 0), args.units
     if args.command == "lost" and units > before + 1e-9:
-        sys.exit(T("too_many", p=m["person"], n=label(m), a=fmt_num(round(before, 1)), b=fmt_num(units)))
+        sys.exit(T("too_many", p=people(m), n=label(m), a=fmt_num(round(before, 1)), b=fmt_num(units)))
     after = before - units if args.command == "lost" else before + units
     set_stock(m, after, cur)
     save(args.file, data)
-    print(T("moved", p=m["person"], n=label(m), a=fmt_num(round(before, 2)), s="-" if args.command == "lost" else "+",
+    print(T("moved", p=people(m), n=label(m), a=fmt_num(round(before, 2)), s="-" if args.command == "lost" else "+",
             b=fmt_num(units), c=fmt_num(round(after, 2)), f=form(m)))
     report_runout(m, tz)
 
@@ -742,7 +767,7 @@ def cmd_count(data, args):
     estimated = max(left(m, cur, tz), 0)
     set_stock(m, args.units, cur)
     save(args.file, data)
-    print(T("counted", p=m["person"], n=m["name"], a=fmt_num(round(estimated, 1)), b=fmt_num(args.units)))
+    print(T("counted", p=people(m), n=m["name"], a=fmt_num(round(estimated, 1)), b=fmt_num(args.units)))
     report_runout(m, tz)
 
 
@@ -756,7 +781,7 @@ def cmd_freeze(data, args):
             continue
         r = max(left(m, cur, tz), 0)
         set_stock(m, r, cur)
-        print(T("frozen", p=m["person"], n=m["name"], a=fmt_num(round(r, 1)), f=form(m)))
+        print(T("frozen", p=people(m), n=m["name"], a=fmt_num(round(r, 1)), f=form(m)))
     save(args.file, data)
 
 
@@ -764,6 +789,21 @@ def is_number(x, above=None, least=None, whole=False):
     if isinstance(x, bool) or not isinstance(x, (int, float)) or not math.isfinite(x):
         return False
     return (above is None or x > above) and (least is None or x >= least) and (not whole or x == int(x))
+
+
+def therapy_problems(m, attempt):
+    """Schedule and days of one person."""
+    for s in m.get("schedule", []):
+        attempt(f"time in 'schedule': {s}", lambda: bool(time(*map(int, s["time"].split(":")))))
+        attempt(f"amount in 'schedule' (must be more than 0): {s}", lambda: is_number(s["amount"], above=0))
+    days = m.get("days", "all")
+    if isinstance(days, dict):
+        attempt(f"'days': {days}", lambda: is_number(days["every"], least=1, whole=True))
+    elif isinstance(days, list):
+        attempt(f"'days': {days}", lambda: bool(days))
+    attempt(f"'days' ({days}), 'start' or 'end'", lambda: active_on({**m, "paused": False}, date.today()) in (True, False))
+    attempt("dates: 'end' is before 'start'", lambda: not (m.get("start") and m.get("end"))
+            or parse_date(m["start"]) <= parse_date(m["end"]))
 
 
 def med_problems(m, tz):
@@ -787,17 +827,22 @@ def med_problems(m, tz):
         except Exception:  # noqa: BLE001 - any failure here means the value is unusable
             out.append(f"bad {what}")
 
-    for s in m.get("schedule", []):
-        attempt(f"time in 'schedule': {s}", lambda: bool(time(*map(int, s["time"].split(":")))))
-        attempt(f"amount in 'schedule' (must be more than 0): {s}", lambda: is_number(s["amount"], above=0))
-    days = m.get("days", "all")
-    if isinstance(days, dict):
-        attempt(f"'days': {days}", lambda: is_number(days["every"], least=1, whole=True))
-    elif isinstance(days, list):
-        attempt(f"'days': {days}", lambda: bool(days))
-    attempt(f"'days' ({days}), 'start' or 'end'", lambda: active_on({**m, "paused": False}, date.today()) in (True, False))
-    attempt("dates: 'end' is before 'start'", lambda: not (m.get("start") and m.get("end"))
-            or parse_date(m["start"]) <= parse_date(m["end"]))
+    also = m.get("also_for", [])
+    if not isinstance(also, list) or not all(isinstance(t, dict) for t in also):
+        return out + ["'also_for' must be a list of people with their schedule"]
+    names = [t.get("person") for t in [m, *also]]
+    for t in also:
+        out += [f"'also_for': unknown field '{k}'" for k in t if k not in THERAPY_FIELDS]
+        if not t.get("person"):
+            out.append("'also_for': missing 'person'")
+        if not t.get("schedule") and not m.get("as_needed"):
+            out.append(f"'also_for': missing 'schedule' for {t.get('person')}")
+    if len(set(names)) < len(names):
+        out.append("the same person appears twice")
+    if any("," in str(n) for n in names):
+        out.append("one name in 'person', no commas: the others who share the box go in 'also_for'")
+    for t in [m, *also]:
+        therapy_problems({**t, "id": m.get("id")}, attempt)
     if "stock" in m:
         attempt(f"'stock' (units 0 or more, and a date): {m['stock']}",
                 lambda: is_number(m["stock"]["units"], least=0) and bool(parse_moment(m["stock"]["as_of"], tz)))
@@ -835,11 +880,18 @@ def problems(data):
         if m.get("id") in ids:
             out.append(f"{where}: duplicate id")
         ids.add(m.get("id"))
+    if not out:
+        spelled = {}
+        for m in data["medications"]:
+            for t in therapies(m):
+                spelled.setdefault(" ".join(t["person"].split()).casefold(), set()).add(t["person"])
+        out += [f"the same person is written in different ways: {', '.join(sorted(v))}"
+                for v in spelled.values() if len(v) > 1]
     return out
 
 
 def cmd_check(data, args):
-    print(T("ok", m=len(data["medications"]), p=len({m["person"] for m in data["medications"]})))
+    print(T("ok", m=len(data["medications"]), p=len({t["person"] for m in data["medications"] for t in therapies(m)})))
 
 
 def not_negative(text):

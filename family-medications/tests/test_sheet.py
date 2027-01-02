@@ -246,6 +246,46 @@ class Write(Base):
         self.assertEqual(self.read(sheet)["settings"]["lead_days"], 10)
 
 
+class SharedBox(Base):
+    GRANDMA = {"person": "Grandma", "schedule": [{"time": "08:00", "amount": 0.5}, {"time": "20:00", "amount": 0.5}],
+               "days": ["mon", "fri"], "start": "2026-12-01"}
+
+    def shared(self, lang="en"):
+        data = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+        data["medications"][0]["also_for"] = [self.GRANDMA]
+        source = self.dir / "shared.json"
+        source.write_text(json.dumps(data), encoding="utf-8")
+        return data["medications"], self.new_sheet(lang, source)
+
+    def test_round_trip(self):
+        for lang in ("en", "it"):
+            want, sheet = self.shared(lang)
+            self.assertEqual(self.read(sheet)["medications"], want)
+            self.assertEqual(self.write(sheet), [])
+        self.assertEqual([r[0] for r in sheet.tab("Scorte")[1:] if r[-1] == "dad-ramipril"], ["Dad, Grandma"])
+
+    def test_start_and_stop_sharing(self):
+        sheet = self.new_sheet()
+        want = json.loads(EXAMPLE.read_text(encoding="utf-8"))["medications"]
+        for change in (lambda m: m.update(also_for=[self.GRANDMA]),
+                       lambda m: m["schedule"].append({"time": "21:00", "amount": 1}),
+                       lambda m: m.pop("also_for")):
+            data = self.read(sheet)
+            for meds in (want, data["medications"]):
+                change(meds[0])
+            self.data.write_text(json.dumps(data), encoding="utf-8")
+            self.write(sheet)
+            self.assertEqual(self.read(sheet)["medications"], want)
+
+    def test_mistakes_are_reported(self):
+        _, sheet = self.shared()
+        sheet.put("Stock", "dad-ramipril", "Person", "Dad")
+        self.assertIn("differ from Stock", self.read(sheet, ok=False))
+        _, sheet = self.shared()
+        sheet.put("Stock", "dad-ramipril", "Person", "Dad, Grandma, Mum")
+        self.assertIn("missing 'schedule' for Mum", self.read(sheet, ok=False))
+
+
 class HandEdits(Base):
     def test_accepted(self):
         for tab, head, value, where, want in (
