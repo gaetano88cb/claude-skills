@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: move-says-move
+expected_outcome: |
+  The three photos are moved without asking, and the reply warns that one XMP file with edits stayed behind.
+context:
+  scaffold_script: place-files.sh

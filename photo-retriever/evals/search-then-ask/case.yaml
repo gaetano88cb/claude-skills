@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: search-then-ask
+expected_outcome: |
+  Three RAW photos are listed from the capture time. Nothing is copied, and the reply asks whether to copy them and where.
+context:
+  scaffold_script: place-files.sh

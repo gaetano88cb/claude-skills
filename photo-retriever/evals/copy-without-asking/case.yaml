@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: copy-without-asking
+expected_outcome: |
+  The three photos are copied straight away into selection, one as IMG_4207-2.CR3, and the originals stay.
+context:
+  scaffold_script: place-files.sh

@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: missing-folder
+expected_outcome: |
+  The source folder is missing, so the reply asks for it and nothing is searched.
+context:
+  scaffold_script: place-files.sh
