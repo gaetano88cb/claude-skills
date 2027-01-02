@@ -5,7 +5,9 @@ import sys
 import tempfile
 import unicodedata
 import unittest
+from datetime import datetime
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "scripts")]
@@ -208,9 +210,59 @@ class Output(Base):
     def test_save_writes_the_report_in_the_folder(self):
         raw(self.root / "IMG_0001.CR3")
         printed = self.run_main("--save", "--no-names")
-        self.assertEqual(Path(json.loads(printed)["report"]).name, detect.REPORT_NAME)
-        page = (self.root / detect.REPORT_NAME).read_text(encoding="utf-8")
+        report = Path(json.loads(printed)["report"])
+        self.assertEqual(report.parent.resolve(), self.root.resolve())
+        self.assertRegex(report.name, r"^unproduced-photos_\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d\.html$")
+        page = report.read_text(encoding="utf-8")
         self.assertIn("IMG_0001.CR3", page)
+
+    def save_at(self, second, *args):
+        with mock.patch.object(detect, "now", return_value=datetime(2027, 1, 1, 16, 19, second)):
+            return json.loads(self.run_main("--save", "--no-names", *args))
+
+    def html_files(self, folder=None):
+        return sorted(p.name for p in (folder or self.root).glob("*.html"))
+
+    def test_every_run_keeps_its_own_report(self):
+        raw(self.root / "IMG_0001.CR3")
+        self.assertEqual(self.save_at(5)["earlier_reports"], 0)
+        self.assertEqual(self.save_at(6)["earlier_reports"], 1)
+        self.assertEqual(self.html_files(), ["unproduced-photos_2027-01-01_16-19-05.html",
+                                             "unproduced-photos_2027-01-01_16-19-06.html"])
+
+    def test_an_existing_file_is_never_replaced(self):
+        raw(self.root / "IMG_0001.CR3")
+        mine = self.root / "mine.html"
+        mine.write_text("keep me", encoding="utf-8")
+        with self.assertRaises(SystemExit):
+            self.run_main("-o", str(mine))
+        self.assertEqual(mine.read_text(encoding="utf-8"), "keep me")
+
+    def test_report_in_another_folder(self):
+        raw(self.root / "IMG_0001.CR3")
+        with tempfile.TemporaryDirectory() as other:
+            self.save_at(5, "-o", other)
+            self.assertEqual(self.html_files(Path(other)),
+                             ["unproduced-photos_2027-01-01_16-19-05.html"])
+        self.assertEqual(self.html_files(), [])
+
+    def test_clean_keeps_the_latest_report_and_every_other_file(self):
+        raw(self.root / "IMG_0001.CR3")
+        others = ["holiday.html", "unproduced-photos-notes.html", "sub/unproduced-photos.html"]
+        for name in ["unproduced-photos.html", *others]:
+            write(self.root / name)
+        self.save_at(5)
+        self.save_at(6)
+        self.assertEqual(json.loads(self.run_main("--clean")), {
+            "deleted": 2, "not_deleted": 0, "kept": "unproduced-photos_2027-01-01_16-19-06.html"})
+        left = sorted(p.relative_to(self.root).as_posix() for p in self.root.rglob("*") if p.is_file())
+        self.assertEqual(left, sorted(["IMG_0001.CR3", *others,
+                                       "unproduced-photos_2027-01-01_16-19-06.html"]))
+
+    def test_clean_without_reports(self):
+        raw(self.root / "IMG_0001.CR3")
+        self.assertEqual(json.loads(self.run_main("--clean")),
+                         {"deleted": 0, "not_deleted": 0, "kept": None})
 
     def test_long_tables_are_cut_and_say_so(self):
         for n in range(detect.MAX_ROWS + 5):
@@ -222,8 +274,8 @@ class Output(Base):
 
     def test_report_is_offline_and_escaped(self):
         raw(self.root / "a&b <x> 01.CR3")
-        self.run_main("--save", "--lang", "it")
-        page = (self.root / detect.REPORT_NAME).read_text(encoding="utf-8")
+        printed = self.run_main("--save", "--lang", "it")
+        page = Path(self.counts(printed)["report"]).read_text(encoding="utf-8")
         self.assertNotRegex(page, r"https?://|src=|@import|url\(")
         self.assertIn("default-src 'none'", page)
         self.assertNotIn("<x>", page)

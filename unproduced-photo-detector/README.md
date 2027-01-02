@@ -6,10 +6,12 @@ Finds the RAW photos in a folder that you never produced, meaning those with no 
 - The script runs on your computer. Photos are never uploaded, and the script never looks at the picture itself: it reads names and, when needed, metadata such as the capture time.
 - The results are shown in the chat, so the file names reach Claude. Say that the names must stay on your computer and Claude sees only the counts.
 - The optional report is a single HTML file that makes no network requests. Your browser is told to block them.
-- Photos are only read: nothing is changed, moved or deleted.
+- Photos are only read: none is changed, moved or deleted. The only files ever deleted are earlier reports, after your yes.
 
 ## The results
-The tables appear in the chat. At the end of every run Claude asks whether to save them in the photo folder too, as `unproduced-photos.html`. Nothing is written without your yes.
+The tables appear in the chat. At the end of every run Claude asks whether to save them in the photo folder too. Nothing is written without your yes.
+
+Each saved report has the date and time of the run in its name, such as `unproduced-photos_2027-01-01_16-19-05.html`, so a new one never replaces an old one. When there are earlier reports, Claude asks whether to delete them and keep only the latest.
 
 | Table | What it holds |
 |---|---|
@@ -48,8 +50,9 @@ It knows the RAW formats of Canon, Nikon, Sony, Fujifilm, Panasonic, Olympus/OM 
 
 | Option | Purpose |
 |---|---|
-| `--save` | Save the report as `unproduced-photos.html` in the folder |
-| `-o FILE` | Save the report somewhere else |
+| `--save` | Save the report in the folder, with date and time in its name |
+| `-o PATH` | Save the report to another folder or file. An existing file is never replaced |
+| `--clean` | Only delete the earlier reports, keeping the latest |
 | `--lang en\|it` | Language of the tables and the report |
 | `--no-metadata` | Compare names only: faster on very large or network folders |
 | `--no-names` | Print only the counts |
