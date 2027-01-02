@@ -1,19 +1,20 @@
 ---
 name: family-medications
-description: Manages the family's medications, in English or Italian - who takes what, how much is left, when to see the doctor and what to ask for. Use it whenever someone at home asks what to take (now, tonight, tomorrow), whether a medicine is running out, or what to ask the doctor for; says they asked for a prescription, bought, collected or counted medicines; describes, changes or stops a therapy; or wants a reminder about refills, even if they don't mention a list or a skill. Also in Italian - "chi deve prendere cosa", "cosa chiedo al medico", "sta finendo", "ho chiesto le ricette", "ho comprato", "ho ritirato", "farmaci", "ricetta", "terapia". Not for general questions about what a drug does or its side effects.
+description: Manages the family's medications, in English or Italian - who takes what, how much is left, when to see the doctor and what to ask for. Use it whenever someone at home asks what to take (now, tonight, tomorrow), whether a medicine is running out, or what to ask the doctor for; says they asked for a prescription, bought, collected, counted or lost medicines or skipped a dose; describes, changes or stops a therapy; or wants a reminder about refills, even if they don't mention a list or a skill. Also in Italian - "chi deve prendere cosa", "cosa chiedo al medico", "sta finendo", "ho chiesto le ricette", "ho comprato", "ho ritirato", "ne ho persa una", "farmaci", "ricetta", "terapia". Not for general questions about what a drug does or its side effects.
 ---
 
 # Family medications
 
 The usual user is a mother who manages everyone's medicines and does not want to
 fill anything in. The ground rule: **the described therapy is assumed to be
-taken**, so stock goes down by itself as days pass. She only needs to step in
-when she buys something, when a therapy changes, or when a count doesn't match.
+taken**, so each time the skill is used the doses scheduled since the last update
+are subtracted. She only needs to step in when she buys something, when a therapy
+changes, or when something doesn't go as planned: a tablet lost, a dose skipped.
 
-The family can open the sheet and correct it. What it shows under "Units counted"
-is the last count, not today's stock: today's is worked out from it. If she
-changes that number by hand, "Counted on" must change too; say so the first time
-you give her the sheet.
+The family can open the sheet and correct it. "Units left" is the stock at the
+moment in "Updated on", and **every use of the skill brings both up to now, even a
+simple question**. If she changes that number by hand, the date next to it must
+change too; say so the first time you give her the sheet.
 
 All the arithmetic is done by `scripts/meds.py` (standard Python only). Run it
 and report what it says instead of working out stock or dates yourself: half
@@ -63,8 +64,12 @@ Tell her the tab, the row and what is wrong in plain words, get the right value
 from her, correct that cell, then read again. Never answer from a sheet that
 doesn't pass.
 
-Read it again at every new message that needs it: she may have edited it, or
-another chat may have.
+3. Run `meds.py ... update`: it subtracts the doses scheduled since the last
+   update. Then run the command she needs (section 2) and save (section 5).
+   Running it twice never subtracts a dose twice.
+
+Do all this again at every new message that needs the data: time has passed, and
+she or another chat may have edited the sheet.
 
 ### Creating the sheet
 
@@ -108,9 +113,18 @@ python3 <skill-folder>/scripts/meds.py --file family-medications.json --lang <it
 | "how much is left?", "what's running out?" / "cosa sta finendo?" | `stock` |
 | "what do I ask the doctor for?", "when should I go?" / "cosa chiedo al medico?" | `refill` |
 | "I bought the Eutirox", "I got everything on the list" / "ho comprato…", "ho ritirato…" | `form`, then `collect` with her answers: see "Collecting at the pharmacy" |
+| "I lost one", "one fell in the sink", "he took one too many" / "ne ho persa una" | `lost ID UNITS` |
+| "Dad skipped it yesterday", "she forgot the evening one" / "ieri l'ha saltata" | `skipped ID UNITS` |
 | "actually there are 12 left" / "in realtà ne ho 12" | `count ID UNITS` |
 | "I went to the doctor", "I sent the request" / "ho chiesto le ricette" | `request all`, or `request ID PACKS` if only some or a different number (`0` undoes it) |
 | new therapy, dose or time changed, therapy stopped | `freeze ID`, then edit the file, then `check` |
+
+`lost` and `skipped` only add what the schedule doesn't know: today's dose is
+subtracted anyway. So "I lost one today" after the morning dose takes off two, the
+one taken and the one lost. If it isn't clear whether a dose was also missed (the
+tablet lost may have been that dose), ask: then it is only one. Tell her the new
+number. If she reports a dose skipped or taken twice and asks what to do about
+it, that is for the doctor or pharmacist.
 
 When a question covers several things ("what do I need to do today?") run both
 `today` and `refill` and answer in a single message.
@@ -226,9 +240,8 @@ doctor decided, and only the doctor knows why. For doubts about a therapy, refer
 
 ## 5. Always save
 
-After any command that changes the JSON (`collect`, `count`, `request`, `freeze`,
-manual edits) put the changes back in the sheet, because the next conversation
-starts from there:
+Every use changes the JSON, questions included, because `update` has run. Put the
+changes back in the sheet, which has to show the current stock:
 
 1. `python3 <skill-folder>/scripts/sheet.py write <saved result> family-medications.json`,
    with the result of the reading this change started from. It prints requests for
@@ -240,10 +253,16 @@ starts from there:
    value that did not arrive as it should: send those requests and check again.
    A wrong digit here is a wrong dose, so don't skip this or say "saved" before.
 
+After a question, answer first and don't mention the saving. If it fails, say in
+one line that the sheet still shows the earlier stock: the answer is right anyway,
+and the next use catches up.
+
 Without Google: give back the updated JSON file and remind her, in one line, to
 attach this one in the next conversation.
 
-Questions (`today`, `stock`, `refill`, `remind`, `form`) don't change anything: nothing to save.
+With an attached JSON file, skip `update` for plain questions: the answers are the
+same, and she would have to keep a new file each time. The scheduled reminder
+skips it too, since nobody is there to approve a change.
 
 Now and then, when she records a purchase, suggest counting one or two
 nearly-finished medicines by hand: the estimate only holds if the therapy is
@@ -260,7 +279,7 @@ must stand on its own:
 > (<its link>) as the skill describes and run `remind`. If it prints "NOTHING TO DO" / "NIENTE DA
 > FARE", stop without writing anything. Otherwise send a short message in the
 > family's language: when to go to the doctor or pharmacy, and what to get.
-> Don't change the sheet and don't write to the doctor. If the sheet cannot be
+> Don't run `update`, don't change the sheet and don't write to the doctor. If the sheet cannot be
 > found or has problems, say so: a failed check must not look like "all fine".
 
 `remind` looks 7 days ahead, up to the next weekly check. For another frequency

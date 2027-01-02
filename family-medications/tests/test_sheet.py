@@ -117,6 +117,7 @@ class RoundTrip(Base):
                 "days": ["mon", "sun"], "start": "2026-12-01", "end": "2027-02-28",
                 "stock": {"units": 20.5, "as_of": "2026-12-14T10:37"}, "max_packs_per_prescription": 2,
                 "requested": {"packs": 2, "on": "2026-12-14"}, "last_pack_units": 20,
+                "restocked": {"packs": 2, "on": "2026-12-10"},
                 "to_collect": {"packs": 1, "remind_on": "2026-12-16"}, "paused": True, "note": "x"}
         source = self.dir / "full.json"
         source.write_text(json.dumps({"settings": {"lead_days": 5}, "medications": [full]}), encoding="utf-8")
@@ -178,6 +179,15 @@ class Write(Base):
         m = self.read(sheet)["medications"][0]
         self.assertEqual(m["stock"], {"units": 12, "as_of": "2026-12-16T10:00"})
 
+    def test_updating_all_the_stock_is_one_request(self):
+        sheet = self.new_sheet("it")
+        self.read(sheet)
+        self.meds("update", now="2026-12-15T10:00")
+        requests = self.write(sheet)
+        self.assertEqual(len(requests), 1)
+        self.assertEqual(self.read(sheet)["medications"][0]["stock"], {"units": 18, "as_of": "2026-12-15T10:00"})
+        self.assertEqual(json.loads(self.run_script("sheet.py", "write", self.snap, self.data)), [])
+
     def test_request_then_collect(self):
         sheet = self.new_sheet("it")
         self.read(sheet)
@@ -189,6 +199,7 @@ class Write(Base):
         m = self.read(sheet)["medications"][0]
         self.assertNotIn("requested", m)
         self.assertEqual(m["stock"]["units"], 73)
+        self.assertEqual(m["restocked"], {"packs": 2, "on": "2026-12-16"})
 
     def edit(self, sheet, change):
         data = self.read(sheet)
@@ -257,9 +268,9 @@ class HandEdits(Base):
 
     def test_refused_with_the_row(self):
         for tab, head, value in (
-                ("Scorte", "Unità contate", "mezza"), ("Scorte", "Unità contate", "1.000"),
-                ("Scorte", "Unità contate", -3), ("Scorte", "Contate il", "3/4/2027"),
-                ("Scorte", "Contate il", 15), ("Scorte", "Contate il", None),
+                ("Scorte", "Unità rimaste", "mezza"), ("Scorte", "Unità rimaste", "1.000"),
+                ("Scorte", "Unità rimaste", -3), ("Scorte", "Aggiornate il", "3/4/2027"),
+                ("Scorte", "Aggiornate il", 15), ("Scorte", "Aggiornate il", None),
                 ("Scorte", "Scatole richieste", 2), ("Scorte", "Codice", None),
                 ("Scorte", "Codice", "mum-eutirox"), ("Scorte", "Unità per scatola", 0),
                 ("Scorte", "Serve ricetta", "boh"), ("Terapie", "Ora", None), ("Terapie", "Quantità", 0),
@@ -287,7 +298,7 @@ class HandEdits(Base):
     def test_missing_column_or_tab(self):
         sheet = self.new_sheet()
         sheet.tab("Stock")[0][3] = "Pills"
-        self.assertIn("'Units counted' is missing", self.read(sheet, ok=False))
+        self.assertIn("'Units left' is missing", self.read(sheet, ok=False))
         sheet = self.new_sheet()
         sheet.titles[1] = "Cupboard"
         self.assertIn("tab not found", self.read(sheet, ok=False))

@@ -3,8 +3,8 @@
 
 Core idea: the described therapy is assumed to be followed, so stock goes down
 on its own, starting from the last count (or purchase) and subtracting every
-scheduled dose up to now. The data file only changes when a therapy changes,
-something is bought, or a count is corrected.
+scheduled dose up to now. 'update' writes that result down as the new starting
+point, so the file shows the current stock; it never changes any other result.
 
 Commands (add --lang it for Italian output, default en):
   today    [--date YYYY-MM-DD]        who takes what (today or another day)
@@ -15,6 +15,9 @@ Commands (add --lang it for Italian output, default en):
   form     [ID ...]                   confirmation form (HTML) for what was collected at the pharmacy
   collect  ID=PACKSxUNITS ...         record what was collected, with the units printed on the real box
                                       (updates the file); mixed boxes ID=1x28+1x30; ID=0 = not collected yet
+  update                              bring the stock of every medication up to now (updates the file)
+  lost     ID UNITS                   units lost, broken or taken in excess (updates the file)
+  skipped  ID UNITS                   units of doses not taken, so still at home (updates the file)
   count    ID UNITS                   correct stock with a real count (updates the file)
   freeze   ID|all                     freeze estimated stock (before changing a therapy)
   check                               validate the data file
@@ -75,6 +78,9 @@ TEXT = {
         "rest": "Everything else lasts past the following visit (around {d}).",
         "bought": "{p} - {n}: {a} + {b} = {c} {f}", "now_ends": "  Now runs out {d}.",
         "counted": "{p} - {n}: estimated {a}, counted {b}.", "frozen": "{p} - {n}: stock frozen at {a} {f}",
+        "updated": "Stock updated to {d}, {t}.", "moved": "{p} - {n}: {a} {s} {b} = {c} {f}",
+        "too_many": "{p} - {n}: only {a} left by the estimate, so {b} cannot be removed. Count them and use 'count'.",
+        "no_stock": "{i} has no stock to correct.",
         "no_id": "No medication with id '{i}'. Ids: {l}",
         "bad": "Problems in the file:", "ok": "File OK: {m} medications, {p} people.",
         "unit": "units",
@@ -114,6 +120,9 @@ TEXT = {
         "rest": "Tutto il resto basta oltre la visita successiva (circa {d}).",
         "bought": "{p} - {n}: {a} + {b} = {c} {f}", "now_ends": "  Ora finisce {d}.",
         "counted": "{p} - {n}: stimate {a}, contate {b}.", "frozen": "{p} - {n}: scorta fissata a {a} {f}",
+        "updated": "Scorte aggiornate a {d}, ore {t}.", "moved": "{p} - {n}: {a} {s} {b} = {c} {f}",
+        "too_many": "{p} - {n}: ne risultano solo {a}, non se ne possono togliere {b}. Contale e usa 'count'.",
+        "no_stock": "{i} non ha una scorta da correggere.",
         "no_id": "Nessun farmaco con id '{i}'. Id presenti: {l}",
         "bad": "Problemi nel file:", "ok": "File valido: {m} farmaci, {p} persone.",
         "unit": "unità",
@@ -144,7 +153,7 @@ SINGULAR = {
 
 MED_FIELDS = {"id", "person", "name", "strength", "form", "units_per_pack", "schedule", "days", "start", "end",
               "stock", "as_needed", "prescription", "max_packs_per_prescription", "paused", "note", "requested",
-              "last_pack_units", "to_collect"}
+              "last_pack_units", "to_collect", "restocked"}
 
 L = TEXT["en"]
 
@@ -375,7 +384,9 @@ def cmd_today(data, args):
             past = L["past"] if day == cur.date() and dt <= cur else ""
             print("\n" + T("at", t=hhmm) + past)
         extra = f" - {note}" if note else ""
-        flag = L["ran_out_flag"] if left(m, dt, tz) + 1e-9 < q else ""
+        # Doses before the last update are already out of the stock: nothing to warn about.
+        counted = "stock" in m and dt < parse_moment(m["stock"]["as_of"], tz)
+        flag = L["ran_out_flag"] if not counted and left(m, dt, tz) + 1e-9 < q else ""
         print(f"    {person}: {label(m)} - {fmt_num(q)} {form(m, q)}{extra}{flag}")
     as_needed = [m for m in data["medications"] if m.get("as_needed")]
     if as_needed:
@@ -660,6 +671,8 @@ def cmd_collect(data, args):
                         c=fmt_num(round(before + added, 1)), f=form(m)))
                 report_runout(m, tz)
             m["last_pack_units"] = min(u for _, u in boxes)
+            day, last = cur.date().isoformat(), m.get("restocked") or {}
+            m["restocked"] = {"packs": got + (last["packs"] if last.get("on") == day else 0), "on": day}
             if usual and m["last_pack_units"] != usual:
                 print(T("size", a=fmt_num(m["last_pack_units"]), b=fmt_num(usual)))
             # Fewer but bigger boxes can still be the whole prescription.
@@ -681,6 +694,45 @@ def cmd_collect(data, args):
     save(args.file, data)
     if reminders:
         print("\n" + T("remind_on", d=fmt_date(min(reminders)), iso=min(reminders).isoformat()))
+
+
+def settle(m, cur, tz):
+    """Make the stock on file the one of this moment.
+
+    A medication that has run out stops at the first dose it could not cover: going on to
+    now would hide since when it has been missing.
+    """
+    if m.get("as_needed") or "stock" not in m or parse_moment(m["stock"]["as_of"], tz) >= cur:
+        return
+    e = runs_out(m, tz)
+    when = min(cur, e) if e else cur
+    set_stock(m, max(left(m, when, tz), 0), when)
+
+
+def cmd_update(data, args):
+    cur = now(data, args)
+    for m in data["medications"]:
+        settle(m, cur, tz_of(data))
+    save(args.file, data)
+    print(T("updated", d=fmt_date(cur.date()), t=cur.strftime("%H:%M")))
+
+
+def cmd_move(data, args):
+    """lost / skipped: the scheduled doses are subtracted too, as always."""
+    tz = tz_of(data)
+    cur = now(data, args)
+    m = find(data, args.id)
+    if m.get("as_needed") or "stock" not in m:
+        sys.exit(T("no_stock", i=m["id"]))
+    before, units = max(left(m, cur, tz), 0), args.units
+    if args.command == "lost" and units > before + 1e-9:
+        sys.exit(T("too_many", p=m["person"], n=label(m), a=fmt_num(round(before, 1)), b=fmt_num(units)))
+    after = before - units if args.command == "lost" else before + units
+    set_stock(m, after, cur)
+    save(args.file, data)
+    print(T("moved", p=m["person"], n=label(m), a=fmt_num(round(before, 2)), s="-" if args.command == "lost" else "+",
+            b=fmt_num(units), c=fmt_num(round(after, 2)), f=form(m)))
+    report_runout(m, tz)
 
 
 def cmd_count(data, args):
@@ -754,6 +806,9 @@ def med_problems(m, tz):
     if "to_collect" in m:
         attempt(f"'to_collect': {m['to_collect']}", lambda: is_number(m["to_collect"]["packs"], least=1, whole=True)
                 and bool(parse_date(m["to_collect"]["remind_on"])))
+    if "restocked" in m:
+        attempt(f"'restocked': {m['restocked']}", lambda: is_number(m["restocked"]["packs"], least=1, whole=True)
+                and bool(parse_date(m["restocked"]["on"])))
     if "requested" in m:
         attempt(f"'requested': {m['requested']}", lambda: is_number(m["requested"]["packs"], least=1, whole=True)
                 and bool(parse_date(m["requested"]["on"])))
@@ -794,6 +849,13 @@ def not_negative(text):
     return x
 
 
+def positive(text):
+    x = float(text.replace(",", "."))
+    if not is_number(x, above=0):
+        raise ValueError
+    return x
+
+
 def whole_packs(text):
     n = int(text)
     if n < 0:
@@ -817,6 +879,9 @@ def main():
     s = sub.add_parser("form"); s.add_argument("ids", nargs="*", metavar="ID")
     s = sub.add_parser("collect"); s.add_argument("items", nargs="+", metavar="ID=PACKSxUNITS")
     s = sub.add_parser("count"); s.add_argument("id"); s.add_argument("units", type=not_negative)
+    sub.add_parser("update")
+    for name in ("lost", "skipped"):
+        s = sub.add_parser(name); s.add_argument("id"); s.add_argument("units", type=positive)
     s = sub.add_parser("freeze"); s.add_argument("id", help="medication id, or 'all'")
     sub.add_parser("check")
     args = p.parse_args()
@@ -829,7 +894,7 @@ def main():
         sys.exit(1)
     {"today": cmd_today, "stock": cmd_stock, "refill": cmd_refill, "remind": cmd_remind,
      "request": cmd_request, "form": cmd_form, "collect": cmd_collect,
-     "count": cmd_count, "freeze": cmd_freeze, "check": cmd_check}[args.command](data, args)
+     "update": cmd_update, "lost": cmd_move, "skipped": cmd_move, "count": cmd_count, "freeze": cmd_freeze, "check": cmd_check}[args.command](data, args)
 
 
 if __name__ == "__main__":

@@ -256,6 +256,74 @@ class Collect(Base):
 
 
 @unittest.skipUnless(importlib.util.find_spec("playwright"), "needs playwright")
+class CurrentStock(Base):
+    def stock(self, mid):
+        return self.read(mid)["stock"]
+
+    def test_monday_then_thursday(self):
+        self.write(med("a", 20))
+        self.run_cmd("update", now="2026-12-14T10:00")
+        self.assertEqual(self.stock("a"), {"units": 19, "as_of": "2026-12-14T10:00"})
+        self.run_cmd("update", now="2026-12-17T10:00")
+        self.assertEqual(self.stock("a"), {"units": 16, "as_of": "2026-12-17T10:00"})
+
+    def test_asking_twice_subtracts_once(self):
+        self.write(med("a", 20))
+        for at in ("08:00", "08:00", "08:01", "23:00"):  # 08:00 is the minute of the dose
+            self.run_cmd("update", now=f"2026-12-14T{at}")
+        self.assertEqual(self.stock("a")["units"], 19)
+
+    def test_updates_never_change_the_answers(self):
+        meds = [med("a", 9), med("b", 4, schedule=[{"time": "08:00", "amount": 0.5}], days=["mon", "wed", "fri"]),
+                med("c", 1, days={"every": 14}, start="2026-12-01"), med("d", 2), med("e", 30, paused=True),
+                med("f", 50, end="2026-12-16")]
+        self.write(*meds)
+        end = "2026-12-24T12:00"
+        want = [self.run_cmd(c, now=end) for c in ("today", "stock", "refill", "remind")]
+        for at in ("2026-12-14T07:59", "2026-12-16T08:00", "2026-12-16T20:30", "2026-12-21T09:00", end):
+            self.run_cmd("update", now=at)
+        self.assertEqual([self.run_cmd(c, now=end) for c in ("today", "stock", "refill", "remind")], want)
+
+    def test_ran_out_keeps_the_day(self):
+        self.write(med("a", 2))
+        self.run_cmd("update", now="2026-12-20T10:00")
+        self.assertEqual(self.stock("a"), {"units": 0, "as_of": "2026-12-16T08:00"})
+        self.assertIn("RAN OUT on Wednesday 16 Dec", self.run_cmd("stock", now="2026-12-20T10:00"))
+
+    def test_last_dose_taken_this_morning_is_not_flagged(self):
+        self.write(med("a", 1))
+        self.run_cmd("update")
+        self.assertNotIn("RAN OUT", self.run_cmd("today"))
+        self.assertIn("RAN OUT", self.run_cmd("today", "--date", "2026-12-15"))
+
+    def test_lost_subtracts_the_dose_and_the_lost_one(self):
+        self.write(med("a", 20))
+        self.assertIn("19 - 1 = 18", self.run_cmd("lost", "a", "1"))
+        self.assertEqual(self.stock("a")["units"], 18)
+        self.run_cmd("lost", "a", "0,5")
+        self.assertEqual(self.stock("a")["units"], 17.5)
+
+    def test_skipped_dose_goes_back(self):
+        self.write(med("a", 20))
+        self.run_cmd("skipped", "a", "1")
+        self.assertEqual(self.stock("a")["units"], 20)
+
+    def test_refused_corrections_change_nothing(self):
+        self.write(med("a", 3), med("b", 1, as_needed=True))
+        before = self.path.read_bytes()
+        for args in (("lost", "a", "9"), ("lost", "a", "0"), ("lost", "a", "-1"), ("lost", "b", "1"), ("lost", "zz", "1")):
+            self.run_cmd(*args, ok=False)
+        self.assertEqual(self.path.read_bytes(), before)
+
+    def test_restocked_boxes_are_remembered(self):
+        self.write(med("a", 20))
+        self.run_cmd("collect", "a=1x28")
+        self.run_cmd("collect", "a=1x30")
+        self.assertEqual(self.read("a")["restocked"], {"packs": 2, "on": "2026-12-14"})
+        self.run_cmd("collect", "a=3x28", now="2026-12-20T10:00")
+        self.assertEqual(self.read("a")["restocked"], {"packs": 3, "on": "2026-12-20"})
+
+
 class FormInBrowser(Base):
     def test_fill_and_send(self):
         from playwright.sync_api import sync_playwright

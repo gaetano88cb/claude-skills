@@ -47,8 +47,8 @@ COLUMNS = {
         ("person", "text", "Person", "Persona"),
         ("name", "text", "Medicine", "Farmaco"),
         ("strength", "text", "Strength", "Dosaggio"),
-        ("units", "number", "Units counted", "Unità contate"),
-        ("as_of", "moment", "Counted on", "Contate il"),
+        ("units", "number", "Units left", "Unità rimaste"),
+        ("as_of", "moment", "Updated on", "Aggiornate il"),
         ("form", "text", "Form", "Forma"),
         ("units_per_pack", "number", "Units per box", "Unità per scatola"),
         ("prescription", "yesno", "Prescription", "Serve ricetta"),
@@ -58,6 +58,8 @@ COLUMNS = {
         ("requested_on", "date", "Requested on", "Richieste il"),
         ("collect_packs", "number", "Boxes to collect", "Scatole da ritirare"),
         ("remind_on", "date", "Remind on", "Ricordare il"),
+        ("restocked_packs", "number", "Boxes restocked", "Scatole rifornite"),
+        ("restocked_on", "date", "Restocked on", "Rifornite il"),
         ("last_pack_units", "number", "Units in last box", "Unità ultima scatola"),
         ("max_packs_per_prescription", "number", "Max boxes per prescription", "Max scatole per ricetta"),
         ("note", "text", "Note", "Nota"),
@@ -76,10 +78,11 @@ SETTING_LABELS = {
     "language": ("Language (en or it)", "Lingua (en o it)"),
 }
 HINTS = {
-    (STOCK, "units"): ("Units at home when they were counted, not today. If you correct this number, "
-                       "change 'Counted on' too.",
-                       "Unità in casa quando sono state contate, non quelle di oggi. Se correggi questo "
-                       "numero, aggiorna anche 'Contate il'."),
+    (STOCK, "units"): ("Units at home at the moment in 'Updated on'. Claude brings it up to date whenever "
+                       "you ask it something. If you correct this number, change 'Updated on' too.",
+                       "Unità in casa al momento indicato in 'Aggiornate il'. Claude le aggiorna ogni volta "
+                       "che gli chiedi qualcosa. Se correggi questo numero, cambia anche 'Aggiornate il'."),
+    (STOCK, "restocked_packs"): ("Boxes added at the last restock.", "Scatole aggiunte con l'ultimo rifornimento."),
     (THERAPIES, "days"): ("all, or mon, wed, fri, or every 14 (days, counting from 'From')",
                           "tutti, oppure lun, mer, ven, oppure ogni 14 (giorni, contati da 'Dal')"),
     (THERAPIES, "id"): ("Links this row to the Stock tab: don't change it.",
@@ -98,6 +101,8 @@ FORMATS = {"date": {"type": "DATE", "pattern": "yyyy-mm-dd"},
 EPOCH = datetime(1899, 12, 30)  # day 0 of a spreadsheet date
 # One medication can take several rows in Therapies: these must agree on all of them.
 SHARED = ("days", "start", "end")
+# In Stock, a number of units means nothing without its moment: always written together.
+PAIR = ("units", "as_of")
 
 
 def lang_index(lang):
@@ -195,10 +200,10 @@ def cell(kind, value, lang):
         entered = {"stringValue": days_text(value, lang)}
     elif kind == "time":
         hours, minutes = map(int, value.split(":"))
-        entered = {"numberValue": (hours * 60 + minutes) / 1440}
+        entered = {"numberValue": round((hours * 60 + minutes) / 1440, 5)}
     else:
         when = datetime.fromisoformat(value).replace(tzinfo=None)
-        entered = {"numberValue": tidy((when - EPOCH) / timedelta(days=1))}
+        entered = {"numberValue": tidy(round((when - EPOCH) / timedelta(days=1), 5))}
     return {"userEnteredValue": entered}  # how it looks is set once per column, in setup
 
 
@@ -206,12 +211,14 @@ def cell(kind, value, lang):
 
 def stock_row(m):
     stock, asked, waiting = m.get("stock") or {}, m.get("requested") or {}, m.get("to_collect") or {}
+    bought = m.get("restocked") or {}
     return {"person": m["person"], "name": m["name"], "strength": m.get("strength") or None,
             "units": stock.get("units"), "as_of": stock.get("as_of"), "form": m.get("form") or None,
             "units_per_pack": m.get("units_per_pack"), "prescription": m.get("prescription", True),
             "as_needed": m.get("as_needed") or None, "paused": m.get("paused") or None,
             "requested_packs": asked.get("packs"), "requested_on": asked.get("on"),
             "collect_packs": waiting.get("packs"), "remind_on": waiting.get("remind_on"),
+            "restocked_packs": bought.get("packs"), "restocked_on": bought.get("on"),
             "last_pack_units": m.get("last_pack_units"),
             "max_packs_per_prescription": m.get("max_packs_per_prescription"),
             "note": m.get("note") or None, "id": m["id"]}
@@ -240,6 +247,7 @@ def medication(stock, doses):
         m["prescription"] = False
     for field, parts in (("stock", {"units": "units", "as_of": "as_of"}),
                          ("requested", {"packs": "requested_packs", "on": "requested_on"}),
+                         ("restocked", {"packs": "restocked_packs", "on": "restocked_on"}),
                          ("to_collect", {"packs": "collect_packs", "remind_on": "remind_on"})):
         found = {k: stock[col] for k, col in parts.items() if stock[col] is not None}
         if found:  # half-filled: kept, so that the check reports it
@@ -468,6 +476,24 @@ def setup(data, lang):
     return out
 
 
+def blocks(sheet_id, updates):
+    """Single cells -> as few rectangles as possible: an update of all the stock is one request."""
+    runs = []
+    for row, col, c in sorted(updates, key=lambda u: u[:2]):
+        if runs and runs[-1][0] == row and runs[-1][1] + len(runs[-1][2]) == col:
+            runs[-1][2].append(c)
+        else:
+            runs.append((row, col, [c]))
+    found = []
+    for row, col, cells in sorted(runs, key=lambda r: (r[1], len(r[2]), r[0])):
+        last = found[-1] if found else None
+        if last and last[1] == col and len(last[2][0]) == len(cells) and last[0] + len(last[2]) == row:
+            last[2].append(cells)
+        else:
+            found.append((row, col, [cells]))
+    return [put(sheet_id, row, col, rows) for row, col, rows in found]
+
+
 def changes(tab, before, after):
     """Requests that turn the rows `before` (with their position) into `after`, matched by code and order."""
     def grouped(rows):
@@ -482,15 +508,16 @@ def changes(tab, before, after):
     for code in list(old) + [c for c in new if c not in old]:
         was, now = old.get(code, []), new.get(code, [])
         for o, n in zip(was, now):
-            updates += [put(tab.sheet_id, o["row"], tab.where[name], [[cell(kind, n[name], tab.lang)]])
-                        for name, kind, *_ in COLUMNS[tab.key] if o[name] != n[name]]
+            updates += [(o["row"], tab.where[name], cell(kind, n[name], tab.lang))
+                        for name, kind, *_ in COLUMNS[tab.key]
+                        if o[name] != n[name] or (name in PAIR and any(o[k] != n[k] for k in PAIR))]
         for n in now[len(was):]:
             line = [{} for _ in range(width)]
             for name, kind, *_ in COLUMNS[tab.key]:
                 line[tab.where[name]] = cell(kind, n[name], tab.lang)
             added.append({"values": line})
         removed += [o["row"] for o in was[len(now):]]
-    out = updates
+    out = blocks(tab.sheet_id, updates)
     if added:
         out.append({"appendCells": {"sheetId": tab.sheet_id, "rows": added,
                                     "fields": "userEnteredValue"}})

@@ -3,7 +3,8 @@
 A skill that keeps track of the whole family's medications for the person who manages them. It answers who has to take what and when, how much of each medicine is left, and what to ask the doctor for at the next visit. It works in English and Italian.
 
 ## How it works
-- **The described therapy is assumed to be taken**: stock goes down by itself as days pass. You only step in when you buy something, when a therapy changes, or when a count doesn't match.
+- **The sheet shows the current stock**: each time you use the skill, even for a simple question, the doses scheduled since the last update are subtracted and the new number is written down. Asking twice never subtracts a dose twice.
+- **The described therapy is assumed to be taken**. You only step in when you buy something, when a therapy changes, or when something doesn't go as planned, such as a tablet lost or a dose skipped.
 - All the arithmetic (doses, stock, run-out dates, packs to request) is done by `scripts/meds.py`, plain Python with no dependencies. Claude runs the script and reports what it says, never estimating on its own.
 - Prescription requests are **batched**: the skill works out when the next doctor's visit is due and, at that visit, lists everything that would run out before the following one. That means roughly one visit a month instead of several a week.
 - Doctor and pharmacy are planned separately: something sold without a prescription never causes a visit. If the doctor can only prescribe part of what is needed, the skill gives the real date of the following visit.
@@ -28,6 +29,8 @@ Just ask in chat, for example:
 | "What do I ask the doctor for?", "When should I go?" | Date of the next visit and packs to request, plus a ready-to-send message for the doctor |
 | "I asked for the prescriptions" | Marks them as requested, to collect at the pharmacy |
 | "I collected the medicines", "I bought the Eutirox" | Shows the form to confirm boxes and units, then updates the stock |
+| "I lost one today" | Takes off the lost one, on top of the dose already taken |
+| "Dad skipped it yesterday" | Puts the dose not taken back in the stock |
 | "Actually there are 12 left" | Corrects the stock with a manual count |
 | "Grandma's Lasix is now every day" | Freezes the old therapy, updates it, and checks the file |
 
@@ -41,12 +44,13 @@ In a Google Sheet called `family-medications`, with three tabs:
 | Tab | One row for each | What it holds |
 |---|---|---|
 | Therapies / Terapie | dose | person, medicine, strength, time, amount, days, from/until, note |
-| Stock / Scorte | medicine | units counted and when, units per box, prescription, requests, boxes still to collect |
+| Stock / Scorte | medicine | units left and when they were updated, units per box, boxes added at the last restock and when, prescription, requests, boxes still to collect |
 | Settings / Impostazioni | setting | days of notice, days covered by a visit, time zone, language |
 
 - Tabs and headers are in Italian if the sheet is created from an Italian chat, in English otherwise.
 - **You can edit it by hand.** Columns can be moved and you can add your own; leave the headers and the `Code` / `Codice` column alone. The sheet is checked at every reading, and a mistake is reported with its tab and row.
-- "Units counted" is the last count, not today's stock. If you correct it, change the date next to it too.
+- "Units left" is the stock at the moment in "Updated on". If you correct it, change that date too. It doesn't move by itself: it is brought up to date when you use the skill. For a medicine that has run out, the date stays at the first dose that was missing.
+- The weekly reminder only reads the sheet, without updating it.
 - Claude writes only the cells that changed, then reads the sheet again to check them.
 
 The sheet goes in its own folder in My Drive, named in the language of the chat when it is created: `Family medications` in English, `Farmaci di famiglia` in Italian, a translation in any other language. There is only ever one folder, and a sheet you moved elsewhere stays where you put it.
@@ -67,6 +71,9 @@ python3 scripts/meds.py --file family-medications.json --lang <en|it> <command>
 | `request ID\|all [PACKS]` | Mark a prescription as asked for (0 packs undoes it) |
 | `form [ID ...]` | Print the HTML form to confirm what was collected |
 | `collect ID=PACKSxUNITS ...` | Record what was collected (`dad-ramipril=1x28`, mixed boxes `ID=1x28+1x30`, not collected `ID=0`) |
+| `update` | Bring the stock of every medicine up to now |
+| `lost ID UNITS` | Take off units lost, broken or taken in excess |
+| `skipped ID UNITS` | Put back units of doses not taken |
 | `count ID UNITS` | Set the stock from a manual count |
 | `freeze ID\|all` | Lock in the doses taken so far before a therapy change |
 | `check` | Validate the file |

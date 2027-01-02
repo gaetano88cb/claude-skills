@@ -32,12 +32,13 @@ language: write them the way the family says them.
 | `schedule` | yes* | `[{"time": "08:00", "amount": 1, "note": "with breakfast"}]` | `amount` can be 0.5 |
 | `days` | no | `"all"` | or `["mon","wed","fri"]` (Italian `lun`…`dom` also accepted) or `{"every": 14}` (counted from `start`) |
 | `start` / `end` | no | `"2026-12-01"` | cycles, antibiotics, etc. |
-| `stock` | yes* | `{"units": 20, "as_of": "2026-12-14"}` | units at home at the start of that day (or `"2026-12-14T10:30"`) |
+| `stock` | yes* | `{"units": 20, "as_of": "2026-12-14"}` | units at home at the start of that day, moved forward by `update` (or `"2026-12-14T10:30"`) |
 | `as_needed` | no | `true` | no schedule, never subtracted |
 | `prescription` | no | `false` | goes in the "pharmacy, no prescription" list instead of the doctor's |
 | `max_packs_per_prescription` | no | `2` | if the doctor cannot prescribe more at once |
 | `requested` | no | `{"packs": 2, "on": "2026-12-14"}` | asked for but not collected; written by `request`, cleared by `collect` |
 | `last_pack_units` | no | `20` | units in the last box collected, if any; written by `collect`. It fills in the form next time, and if smaller than `units_per_pack` it is used to work out how many boxes to ask for |
+| `restocked` | no | `{"packs": 2, "on": "2026-12-14"}` | boxes added at the last restock; written by `collect` |
 | `to_collect` | no | `{"packs": 1, "remind_on": "2026-12-16"}` | not collected yet; written by `collect` (`ID=0` or fewer boxes than expected), cleared when it is |
 | `paused` | no | `true` | therapy stopped but kept on the list |
 | `note` | no | `"for pain"` | shown for as-needed medications |
