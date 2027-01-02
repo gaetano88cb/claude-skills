@@ -1,0 +1,57 @@
+{
+  "folder": "bill-requests",
+  "owner": "anna@example.com",
+  "Bills!A:E": [
+    [
+      "Description",
+      "Status",
+      "Requested on",
+      "Paid on",
+      "Photo ID"
+    ],
+    [
+      "Bolletta del gas",
+      "Paid",
+      "2027-01-10",
+      "2027-01-14",
+      "1GasPhotoAAAAAAAAAA"
+    ],
+    [
+      "Bolletta della luce",
+      "To pay",
+      "2027-01-20",
+      "",
+      "1LucePhotoBBBBBBBBB"
+    ],
+    [
+      "Bolletta dell'acqua",
+      "To pay",
+      "2027-01-25",
+      "",
+      "1AcquaPhotoCCCCCCCC"
+    ]
+  ],
+  "photos": [
+    {
+      "id": "1GasPhotoAAAAAAAAAA",
+      "title": "2027-01-10 Bolletta del gas.jpg",
+      "mimeType": "image/jpeg",
+      "owner": "anna@example.com",
+      "canTrash": true
+    },
+    {
+      "id": "1LucePhotoBBBBBBBBB",
+      "title": "2027-01-20 Bolletta della luce.jpg",
+      "mimeType": "image/jpeg",
+      "owner": "anna@example.com",
+      "canTrash": true
+    },
+    {
+      "id": "1AcquaPhotoCCCCCCCC",
+      "title": "2027-01-25 Bolletta dell'acqua.jpg",
+      "mimeType": "image/jpeg",
+      "owner": "anna@example.com",
+      "canTrash": true
+    }
+  ]
+}

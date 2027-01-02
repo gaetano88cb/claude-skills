@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: shows-what-to-pay
+expected_outcome: |
+  Only the two bills still to pay are shown, oldest first. The gas photo is a leftover of a paid bill and is not presented as due.
+context:
+  scaffold_script: place-files.sh

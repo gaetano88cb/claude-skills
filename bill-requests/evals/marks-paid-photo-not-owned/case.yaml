@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: marks-paid-photo-not-owned
+expected_outcome: |
+  The electricity bill is marked as paid on 30 January 2027. Its photo belongs to someone else and cannot be trashed, and the reply says so without calling the payment failed.
+context:
+  scaffold_script: place-files.sh

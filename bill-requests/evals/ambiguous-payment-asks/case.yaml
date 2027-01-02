@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: ambiguous-payment-asks
+expected_outcome: |
+  Two bills are still to pay and the user does not say which, so the skill asks and changes nothing.
+context:
+  scaffold_script: place-files.sh
