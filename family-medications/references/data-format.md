@@ -31,7 +31,7 @@ language: write them the way the family says them.
 | `form` | no | `"tablets"` / `"compresse"` | plural: tablets, capsules, sachets, vials, drops… |
 | `units_per_pack` | yes* | `28` | units in one box as prescribed. *Not needed for `as_needed` |
 | `schedule` | yes* | `[{"time": "08:00", "amount": 1, "note": "with breakfast"}]` | `amount` can be 0.5 |
-| `days` | no | `"all"` | or `["mon","wed","fri"]` (Italian `lun`…`dom` also accepted) or `{"every": 14}` (counted from `start`) |
+| `days` | no | `"all"` | or `["mon","wed","fri"]` (Italian `lun`…`dom` also accepted) or `{"every": 14}` (days, counted from `start`) or `{"monthly": 15}` (the 15th of each month; 29, 30 and 31 fall on the last day of shorter months) |
 | `start` / `end` | no | `"2026-12-01"` | cycles, antibiotics, etc. |
 | `stock` | yes* | `{"units": 20, "as_of": "2026-12-14"}` | units at home at the start of that day, moved forward by `update` (or `"2026-12-14T10:30"`) |
 | `as_needed` | no | `true` | no schedule, never subtracted |

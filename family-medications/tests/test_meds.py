@@ -382,6 +382,41 @@ class SharedBox(Base):
         self.assertIn("no commas", self.run_cmd("check", ok=False))
 
 
+class Monthly(Base):
+    def drug(self, units=4, day=15, **kw):
+        return med("vitd", units, units_per_pack=2, days={"monthly": day}, **kw)
+
+    def test_same_day_every_month(self):
+        self.write(self.drug(12))
+        for month in range(1, 13):
+            for day, want in ((14, False), (15, True), (16, False)):
+                out = self.run_cmd("today", "--date", f"2027-{month:02d}-{day}")
+                self.assertEqual("Vitd" in out, want, out)
+
+    def test_stock_and_last_dose(self):
+        self.write(self.drug(2))
+        self.assertIn("runs out Monday 15 Feb", self.run_cmd("stock"))
+        self.run_cmd("update", now="2027-01-20T10:00")
+        self.assertEqual(self.read("vitd")["stock"]["units"], 0)
+
+    def test_short_months_use_their_last_day(self):
+        self.write(self.drug(12, day=31))
+        for day in ("2027-01-31", "2027-02-28", "2028-02-29", "2027-04-30"):
+            self.assertIn("Vitd", self.run_cmd("today", "--date", day))
+        for day in ("2027-01-30", "2027-02-27", "2028-02-28", "2027-04-29"):
+            self.assertNotIn("Vitd", self.run_cmd("today", "--date", day))
+
+    def test_start_and_end_are_respected(self):
+        self.write(self.drug(12, start="2027-02-01", end="2027-03-15"))
+        for day, want in (("2027-01-15", False), ("2027-02-15", True), ("2027-03-15", True), ("2027-04-15", False)):
+            self.assertEqual("Vitd" in self.run_cmd("today", "--date", day), want)
+
+    def test_shared_box(self):
+        self.write(self.drug(4, also_for=[{"person": "Mum", "days": {"monthly": 15},
+                                           "schedule": [{"time": "08:00", "amount": 1}]}]))
+        self.assertIn("runs out Monday 15 Feb", self.run_cmd("stock"))
+
+
 class FormInBrowser(Base):
     def test_fill_and_send(self):
         from playwright.sync_api import sync_playwright
@@ -443,6 +478,9 @@ class Validation(Base):
             "stock": med("a", -5), "pack": med("a", 9, units_per_pack=0),
             "every": med("a", 9, days={"every": 0}, start="2026-12-01"),
             "every without start": med("a", 9, days={"every": 2}),
+            "monthly 0": med("a", 9, days={"monthly": 0}), "monthly 32": med("a", 9, days={"monthly": 32}),
+            "monthly half": med("a", 9, days={"monthly": 1.5}),
+            "monthly and every": med("a", 9, days={"monthly": 15, "every": 2}, start="2026-12-01"),
             "end before start": med("a", 9, start="2026-12-10", end="2026-12-01"),
             "typo": med("a", 9, prescripton=False),
             "cap": med("a", 9, max_packs_per_prescription=0),

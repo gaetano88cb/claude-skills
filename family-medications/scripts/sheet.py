@@ -87,8 +87,10 @@ HINTS = {
                         "Chi usa questa scatola. Se è condivisa, tutti i nomi separati da virgole; ognuno ha le "
                         "sue righe in Terapie, con lo stesso codice."),
     (STOCK, "restocked_packs"): ("Boxes added at the last restock.", "Scatole aggiunte con l'ultimo rifornimento."),
-    (THERAPIES, "days"): ("all, or mon, wed, fri, or every 14 (days, counting from 'From')",
-                          "tutti, oppure lun, mer, ven, oppure ogni 14 (giorni, contati da 'Dal')"),
+    (THERAPIES, "days"): ("all, or mon, wed, fri, or every 14 (days, counting from 'From'), "
+                          "or day 15 of each month",
+                          "tutti, oppure lun, mer, ven, oppure ogni 14 (giorni, contati da 'Dal'), "
+                          "oppure il 15 di ogni mese"),
     (THERAPIES, "id"): ("Links this row to the Stock tab: don't change it.",
                         "Collega questa riga alla scheda Scorte: non modificarlo."),
     (STOCK, "id"): ("Links this row to the Therapies tab: don't change it.",
@@ -98,6 +100,10 @@ DAY_NAMES = {"en": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"],
              "it": ["lun", "mar", "mer", "gio", "ven", "sab", "dom"]}
 ALL_DAYS = {"en": "all", "it": "tutti"}
 EVERY = {"en": "every", "it": "ogni"}
+MONTHLY = {"en": "day {} of each month", "it": "il {} di ogni mese"}
+MONTHLY_TEXT = [re.compile(x) for x in (
+    r"(?:il\s+)?(\d{1,2})\s+(?:di\s+ogni|del|ogni)\s+mese", r"ogni\s+mese\s+il\s+(\d{1,2})",
+    r"(?:on\s+)?(?:the\s+|day\s+)?(\d{1,2})(?:st|nd|rd|th)?\s+of\s+(?:each|every|the)\s+month")]
 YES_NO = {"en": ("yes", "no"), "it": ("sì", "no")}
 FORMATS = {"date": {"type": "DATE", "pattern": "yyyy-mm-dd"},
            "moment": {"type": "DATE_TIME", "pattern": "yyyy-mm-dd hh:mm"},
@@ -126,6 +132,9 @@ def parse_days(text):
     every = re.fullmatch(r"(?:every|ogni)\s+(\d+)(?:\s+(?:days|giorni))?", text)
     if every:
         return {"every": int(every[1])}
+    for pattern in MONTHLY_TEXT:
+        if hit := pattern.fullmatch(text):
+            return {"monthly": int(hit[1])}  # a day that doesn't exist is reported by the check
     names = [w[:3] for w in re.split(r"[\s,;/]+", text) if w]
     if not names or any(n not in meds.WEEKDAYS for n in names):
         raise ValueError
@@ -134,6 +143,8 @@ def parse_days(text):
 
 def days_text(days, lang):
     if isinstance(days, dict):
+        if "monthly" in days:
+            return MONTHLY[lang].format(int(days["monthly"]))
         return f"{EVERY[lang]} {days['every']}"
     if isinstance(days, list):
         return ", ".join(DAY_NAMES[lang][meds.WEEKDAYS[x.lower()[:3]]] for x in days)
@@ -237,7 +248,9 @@ def person_rows(box, m):
     if days == "tutti":
         days = "all"
     start = m.get("start")
-    if isinstance(days, dict):
+    if isinstance(days, dict) and "monthly" in days:
+        days = {"monthly": int(days["monthly"])}
+    elif isinstance(days, dict):
         start = start or days.get("from")
         days = {"every": int(days["every"])}
     elif isinstance(days, list):

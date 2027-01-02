@@ -6,6 +6,7 @@ A skill that keeps track of the whole family's medications for the person who ma
 - **The sheet shows the current stock**: each time you use the skill, even for a simple question, the doses scheduled since the last update are subtracted and the new number is written down. Asking twice never subtracts a dose twice.
 - **The described therapy is assumed to be taken**. You only step in when you buy something, when a therapy changes, or when something doesn't go as planned, such as a tablet lost or a dose skipped.
 - **Boxes can be shared**: if two people take the same medicine from the same box, there is one stock and everyone's doses are subtracted from it. Otherwise each person has their own.
+- **Doses can be daily, on chosen weekdays, every N days, or on a fixed day of the month** ("the 15th of each month"). In months that are too short, the 29th, 30th and 31st fall on the last day.
 - All the arithmetic (doses, stock, run-out dates, packs to request) is done by `scripts/meds.py`, plain Python with no dependencies. Claude runs the script and reports what it says, never estimating on its own.
 - Prescription requests are **batched**: the skill works out when the next doctor's visit is due and, at that visit, lists everything that would run out before the following one. That means roughly one visit a month instead of several a week.
 - Doctor and pharmacy are planned separately: something sold without a prescription never causes a visit. If the doctor can only prescribe part of what is needed, the skill gives the real date of the following visit.
@@ -53,6 +54,7 @@ In a Google Sheet called `family-medications`, with three tabs:
 - "Units left" is the stock at the moment in "Updated on". If you correct it, change that date too. It doesn't move by itself: it is brought up to date when you use the skill. For a medicine that has run out, the date stays at the first dose that was missing.
 - The weekly reminder only reads the sheet, without updating it.
 - For a shared box, "Person" in Stock lists all the names separated by commas, and each one has their own rows in Therapies with the same code.
+- "Days" accepts `all`, `mon, wed, fri`, `every 14` (days, counted from "From") or `day 15 of each month`; in Italian `tutti`, `lun, mer, ven`, `ogni 14`, `il 15 di ogni mese`.
 - Write each name always the same way: "Dad" and "dad" are reported as a mistake.
 - Claude writes only the cells that changed, then reads the sheet again to check them.
 

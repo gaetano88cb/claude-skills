@@ -233,6 +233,10 @@ the old therapy), then edit `schedule`/`days`/`end`, then `check`. Therapy
 finished: add `end` or `"paused": true`; don't delete the medication if it may
 come back.
 
+**Once a month.** For a medicine taken on a fixed day of the month ("on the 15th",
+"il 15 di ogni mese") use `"days": {"monthly": 15}`, never `{"every": 30}`, which
+drifts away from the day she said.
+
 **Shared boxes.** When two or more people take the same medicine, same strength,
 from the same box, it is one entry with one stock: the first person in `person`,
 the others in `also_for`, each with their own schedule, days, start and end. At

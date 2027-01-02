@@ -126,6 +126,18 @@ class RoundTrip(Base):
         self.assertEqual(got["settings"]["lead_days"], 5)
         self.assertEqual(got["settings"]["language"], "it")
 
+    def test_monthly_survives_in_both_languages(self):
+        drug = {"id": "a-b", "person": "Mum", "name": "D", "units_per_pack": 2, "days": {"monthly": 15},
+                "schedule": [{"time": "13:00", "amount": 1}], "stock": {"units": 4, "as_of": "2026-12-14"}}
+        source = self.dir / "monthly.json"
+        source.write_text(json.dumps({"medications": [drug]}), encoding="utf-8")
+        for lang, tab, text in (("en", "Therapies", "day 15 of each month"), ("it", "Terapie", "il 15 di ogni mese")):
+            with self.subTest(lang=lang):
+                sheet = self.new_sheet(lang, source)
+                self.assertIn(text, sheet.tab(tab)[1])
+                self.assertEqual(self.read(sheet)["medications"], [drug])
+                self.assertEqual(self.write(sheet), [])
+
     def test_every_minute_of_the_day_survives(self):
         sys.path.insert(0, str(ROOT / "scripts"))
         self.addCleanup(sys.path.remove, str(ROOT / "scripts"))
@@ -294,6 +306,12 @@ class HandEdits(Base):
                 ("Terapie", "Giorni", "Lunedì e", None, None),
                 ("Terapie", "Giorni", "Lunedì, giovedì", "days", ["mon", "thu"]),
                 ("Terapie", "Giorni", "tutti i giorni", "days", "all"),
+                *[("Terapie", "Giorni", text, "days", {"monthly": 15}) for text in (
+                    "il 15 di ogni mese", "15 di ogni mese", "Il 15 del mese", "ogni mese il 15", "15 ogni mese",
+                    "day 15 of each month", "the 15th of every month", "15th of the month")],
+                ("Terapie", "Giorni", "il 32 di ogni mese", None, None),
+                ("Terapie", "Giorni", "il 0 di ogni mese", None, None),
+                ("Terapie", "Giorni", "ogni mese", None, None),
                 ("Scorte", "Al bisogno", True, "as_needed", True),
                 ("Scorte", "Dosaggio", 5, None, None)):
             with self.subTest(value=value):

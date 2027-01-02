@@ -28,6 +28,7 @@ a mistake must never make a medication silently disappear from the list.
 Data files written with the earlier Italian field names are read as well.
 """
 import argparse
+import calendar
 import json
 import math
 import os
@@ -284,6 +285,8 @@ def active_on(m, d):
     if isinstance(days, dict) and "every" in days:
         base = parse_date(m.get("start") or days.get("from"))
         return (d - base).days % int(days["every"]) == 0
+    if isinstance(days, dict) and "monthly" in days:  # the 31st falls on the last day of a shorter month
+        return d.day == min(int(days["monthly"]), calendar.monthrange(d.year, d.month)[1])
     raise ValueError(f"Unrecognised 'days' for {m['id']}: {days}")
 
 
@@ -798,7 +801,11 @@ def therapy_problems(m, attempt):
         attempt(f"amount in 'schedule' (must be more than 0): {s}", lambda: is_number(s["amount"], above=0))
     days = m.get("days", "all")
     if isinstance(days, dict):
-        attempt(f"'days': {days}", lambda: is_number(days["every"], least=1, whole=True))
+        if "monthly" in days:
+            attempt(f"'days' (a day from 1 to 31): {days}", lambda: "every" not in days
+                    and is_number(days["monthly"], least=1, whole=True) and days["monthly"] <= 31)
+        else:
+            attempt(f"'days': {days}", lambda: is_number(days["every"], least=1, whole=True))
     elif isinstance(days, list):
         attempt(f"'days': {days}", lambda: bool(days))
     attempt(f"'days' ({days}), 'start' or 'end'", lambda: active_on({**m, "paused": False}, date.today()) in (True, False))
